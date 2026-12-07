@@ -525,7 +525,7 @@ private fun NavItem(vm: AppViewModel, label: String, selected: Boolean, onClick:
 fun OptionsSheet(vm: AppViewModel, title: String, subtitle: String?, items: List<Pair<String, () -> Unit>>, onDismiss: () -> Unit) {
     val first = remember { FocusRequester() }
     LaunchedEffect(title) { delay(60); runCatching { first.requestFocus() } }
-    androidx.activity.compose.BackHandler { onDismiss() }
+    TvDialog({ onDismiss() }) {
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
         Column(
             Modifier.width(300.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xF21A1A21)).border(1.dp, P.Edge, RoundedCornerShape(18.dp)).padding(18.dp),
@@ -538,6 +538,7 @@ fun OptionsSheet(vm: AppViewModel, title: String, subtitle: String?, items: List
             }
         }
     }
+    }
 }
 
 @Composable
@@ -548,5 +549,42 @@ fun MenuRow(vm: AppViewModel, label: String, onClick: () -> Unit, focusRequester
             Text(label, style = T.Item.copy(fontSize = 13.sp, color = if (f) P.Ink else P.Text), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             if (trailing != null) Text(trailing, style = T.Small.copy(color = if (f) P.Ink.copy(alpha = 0.6f) else P.Faint), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp))
         }
+    }
+}
+
+
+/**
+ * A pop-up that owns the remote: it opens in its own window, so ▲▼◀▶ can only move between
+ * its own options and nothing on the screen behind can be reached or pressed. Back closes it.
+ * A held OK that opened it can't press anything in it, and neither can letting go of OK.
+ */
+@Composable
+fun TvDialog(onDismiss: () -> Unit, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        val view = androidx.compose.ui.platform.LocalView.current
+        LaunchedEffect(view) {
+            (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.let { w ->
+                w.setDimAmount(0f)
+                w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+                w.setWindowAnimations(0)
+            }
+        }
+        Box(
+            Modifier.fillMaxSize().onPreviewKeyEvent { e ->
+                val n = e.nativeKeyEvent
+                val ok = n.keyCode == AKey.KEYCODE_DPAD_CENTER || n.keyCode == AKey.KEYCODE_ENTER || n.keyCode == AKey.KEYCODE_NUMPAD_ENTER || n.keyCode == AKey.KEYCODE_BUTTON_A
+                when {
+                    !ok -> false
+                    n.action == AKey.ACTION_DOWN && n.repeatCount > 0 -> true
+                    n.action == AKey.ACTION_DOWN -> { ie.ogglebox.tv.OkGuard.swallowRelease = false; false }
+                    n.action == AKey.ACTION_UP && ie.ogglebox.tv.OkGuard.swallowRelease -> { ie.ogglebox.tv.OkGuard.swallowRelease = false; true }
+                    else -> false
+                }
+            },
+            content = content,
+        )
     }
 }

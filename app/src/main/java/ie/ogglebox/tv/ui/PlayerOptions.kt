@@ -1,6 +1,6 @@
 package ie.ogglebox.tv.ui
 
-import androidx.activity.compose.BackHandler
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -106,7 +106,6 @@ private class Row(val label: String, val trailing: String?, val action: () -> Un
 @Composable
 fun PlayerOptions(vm: AppViewModel, player: Player, item: Playable, tracksTick: Int, onClose: () -> Unit) {
     var page by remember { mutableStateOf("main") }
-    BackHandler { if (page == "main") onClose() else page = "main" }
 
     @Suppress("UNUSED_EXPRESSION") tracksTick // recompose when tracks change
     val audio = tracksOf(player, C.TRACK_TYPE_AUDIO)
@@ -152,7 +151,8 @@ fun PlayerOptions(vm: AppViewModel, player: Player, item: Playable, tracksTick: 
     LaunchedEffect(page) { delay(70); runCatching { first.requestFocus() } }
     val title = when (page) { "audio" -> "Audio"; "subs" -> "Subtitles"; "version" -> "Version"; else -> "Options" }
 
-    Box(Modifier.fillMaxHeight().width(340.dp).padding(14.dp).glass(false, RoundedCornerShape(24.dp)).background(Color(0xE612121A))) {
+    TvDialog({ if (page == "main") onClose() else page = "main" }) {
+    Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(340.dp).padding(14.dp).glass(false, RoundedCornerShape(24.dp)).background(Color(0xE612121A))) {
         Column(Modifier.padding(start = 16.dp, top = 20.dp, end = 14.dp)) {
             Text(title, color = P.Text, fontFamily = P.Sans, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
             Text(if (page == "main") "OK to choose  ·  Back to close" else "Back for options", color = P.Faint, fontFamily = P.Sans, fontSize = 11.sp)
@@ -165,4 +165,5 @@ fun PlayerOptions(vm: AppViewModel, player: Player, item: Playable, tracksTick: 
             }
         }
     }
+}
 }

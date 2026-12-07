@@ -125,8 +125,8 @@ private fun NameSheet(vm: AppViewModel, p: Profile, onDone: () -> Unit) {
     var name by remember { mutableStateOf(p.name) }
     val f = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(80); runCatching { f.requestFocus() } }
-    androidx.activity.compose.BackHandler { onDone() }
     fun save() { if (p.id.isBlank()) vm.addProfile(name) else vm.renameProfile(p.id, name); onDone() }
+    TvDialog({ onDone() }) {
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
         Column(Modifier.width(320.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xF21A1A21)).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -138,6 +138,7 @@ private fun NameSheet(vm: AppViewModel, p: Profile, onDone: () -> Unit) {
             Pill("Save", { save() }, vm = vm, primary = true)
         }
     }
+    }
 }
 
 /** The profile menu: switch person, settings, updates. */
@@ -145,8 +146,8 @@ private fun NameSheet(vm: AppViewModel, p: Profile, onDone: () -> Unit) {
 fun ProfileMenu(vm: AppViewModel) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(60); runCatching { first.requestFocus() } }
-    androidx.activity.compose.BackHandler { vm.profileMenu = false }
     fun go(a: () -> Unit) { vm.profileMenu = false; a() }
+    TvDialog({ vm.profileMenu = false }) {
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f))) {
         Column(
             Modifier.align(Alignment.TopEnd).padding(top = 50.dp, end = H_PAD.dp - 8.dp).width(250.dp)
@@ -165,6 +166,7 @@ fun ProfileMenu(vm: AppViewModel) {
             MenuRow(vm, "Settings", { go { vm.go(Screen.Settings) } })
             MenuRow(vm, "Multiview", { go { vm.openMultiview() } })
         }
+    }
     }
 }
 

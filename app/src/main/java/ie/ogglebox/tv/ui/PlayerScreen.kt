@@ -143,6 +143,21 @@ fun PlayerScreen(vm: AppViewModel) {
         onDispose { save(); player.removeListener(l); player.removeAnalyticsListener(a) }
     }
     DisposableEffect(Unit) { onDispose { player.release(); vm.mood = Mood.Normal } }
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            when (e) {
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> { save(); player.pause() }
+                androidx.lifecycle.Lifecycle.Event.ON_START -> {
+                    if (live) { player.seekToDefaultPosition(); if (player.playbackState == Player.STATE_IDLE) player.prepare() }
+                    player.play()
+                }
+                else -> {}
+            }
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
 
     LaunchedEffect(item.key) {
         var still = 0
@@ -229,9 +244,7 @@ fun PlayerScreen(vm: AppViewModel) {
         AnimatedVisibility(showInfo || showList || showOptions || paused, enter = fadeIn(), exit = fadeOut()) {
             if (live) LiveInfo(vm, item) else VodInfo(item, pos, dur, paused)
         }
-        AnimatedVisibility(showOptions, Modifier.align(Alignment.TopEnd), enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut()) {
-            PlayerOptions(vm, player, item, tracksTick) { showOptions = false }
-        }
+        if (showOptions) PlayerOptions(vm, player, item, tracksTick) { showOptions = false }
         AnimatedVisibility(showList, enter = slideInHorizontally { -it } + fadeIn(), exit = slideOutHorizontally { -it } + fadeOut()) {
             ChannelList(vm) { showList = false }
         }

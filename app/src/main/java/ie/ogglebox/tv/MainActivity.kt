@@ -85,6 +85,15 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun OggleBoxApp(vm: AppViewModel = viewModel()) {
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(owner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) vm.onLeave()
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_START) vm.onReturn()
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
     MaterialTheme(colorScheme = darkColorScheme(primary = P.Text, background = P.Bg, surface = P.Bg, onSurface = P.Text, onBackground = P.Text)) {
         Box(Modifier.fillMaxSize().background(P.Bg)) {
             BackHandler(enabled = vm.screen != Screen.Home && vm.screen != Screen.Login && vm.screen != Screen.Intro && vm.screen != Screen.Player && vm.options == null && !vm.profileMenu) {

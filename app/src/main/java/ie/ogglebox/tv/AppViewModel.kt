@@ -149,10 +149,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var toast by mutableStateOf<String?>(null)
 
     init {
-        stack.add(Screen.Intro)
-        if (account != null) refresh()
+        // Coming back within 30 minutes (Android may have closed us to free memory): no intro, no
+        // "who's watching", straight back where you were, and back on the channel you were watching.
+        val quick = account != null && System.currentTimeMillis() - prefs.leftAt < 30 * 60_000L
+        stack.add(if (quick) Screen.Home else Screen.Intro)
+        if (account != null) refresh(if (quick) prefs.leftChannel else -1)
+        prefs.leftAt = 0L
         checkUpdate(announce = true)
     }
+
+    /** Called when the app goes into the background. */
+    fun onLeave() {
+        prefs.leftAt = System.currentTimeMillis()
+        prefs.leftChannel = if (screen == Screen.Player && playing?.kind == "live") playing?.channel?.streamId ?: -1 else -1
+    }
+    /** Called when the app comes back (and wasn't closed in between). */
+    fun onReturn() { prefs.leftAt = 0L }
 
     // ---------------- Navigation ----------------
     fun go(s: Screen) {
@@ -248,13 +260,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun refresh() {
+    fun refresh(resumeChannel: Int = -1) {
         val acc = account ?: return
         viewModelScope.launch {
             loading = true; error = null
             try {
                 runCatching { Xtream.login(acc) }.getOrNull()?.let { userInfo = it; prefs.maxConnections = it.maxConnections }
                 loadLive(acc)
+                if (resumeChannel > 0 && screen == Screen.Home) byId[resumeChannel]?.let { playChannel(it) }
             } catch (e: Exception) { error = friendly(e) } finally { loading = false }
         }
     }

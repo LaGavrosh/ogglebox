@@ -133,6 +133,14 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("surround", false)
         set(v) = sp.edit().putBoolean("surround", v).apply()
 
+    /** When the app was last put in the background, and the live channel that was on (or -1). */
+    var leftAt: Long
+        get() = sp.getLong("leftAt", 0L)
+        set(v) = sp.edit().putLong("leftAt", v).apply()
+    var leftChannel: Int
+        get() = sp.getInt("leftChannel", -1)
+        set(v) = sp.edit().putInt("leftChannel", v).apply()
+
     var preferHls: Boolean
         get() = sp.getBoolean("preferHls", false)
         set(v) = sp.edit().putBoolean("preferHls", v).apply()

@@ -220,13 +220,13 @@ fun ChannelPicker(vm: AppViewModel, onClose: () -> Unit) {
     var q by remember { mutableStateOf("") }
     val field = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(80); runCatching { field.requestFocus() } }
-    androidx.activity.compose.BackHandler { onClose() }
     val all = vm.channels
     val shown = remember(q, all, vm.favourites) {
         val words = q.trim().lowercase().split(' ').filter { it.isNotBlank() }
         val match = if (words.isEmpty()) all else all.filter { c -> val n = c.name.lowercase(); words.all { n.contains(it) } }
         (match.filter { it.streamId in vm.favourites } + match.filter { it.streamId !in vm.favourites }).take(400)
     }
+    TvDialog({ onClose() }) {
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f))) {
         Column(
             Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(400.dp).padding(14.dp)
@@ -264,5 +264,6 @@ fun ChannelPicker(vm: AppViewModel, onClose: () -> Unit) {
                 }
             }
         }
+    }
     }
 }

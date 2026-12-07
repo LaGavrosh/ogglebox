@@ -167,7 +167,7 @@ fun RenameSheet(vm: AppViewModel, title: String, initial: String, onSave: (Strin
     var name by remember { mutableStateOf(initial) }
     val f = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(80); runCatching { f.requestFocus() } }
-    androidx.activity.compose.BackHandler { onSave(initial) }
+    TvDialog({ onSave(initial) }) {
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
         Column(Modifier.width(320.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xF21A1A21)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(title, style = T.Title.copy(fontSize = 17.sp))
@@ -185,5 +185,6 @@ fun RenameSheet(vm: AppViewModel, title: String, initial: String, onSave: (Strin
             )
             Pill("Save", { onSave(name) }, vm = vm, primary = true)
         }
+    }
     }
 }
