@@ -154,7 +154,6 @@ fun SettingsScreen(vm: AppViewModel) {
             }
         }
     }
-    }
     renaming?.let { c -> RenameSheet(vm, "Rename group", c.name) { name -> vm.renameGroup(c.id, name); renaming = null } }
     }
 }
