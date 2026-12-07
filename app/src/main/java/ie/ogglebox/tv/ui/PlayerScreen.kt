@@ -71,7 +71,7 @@ fun PlayerScreen(vm: AppViewModel) {
     val item = vm.playing ?: run { LaunchedEffect(Unit) { vm.back() }; return }
     val context = LocalContext.current
     val live = item.kind == "live"
-    val player = remember { ExoPlayer.Builder(context).build().apply { playWhenReady = true } }
+    val player = remember { ie.ogglebox.tv.player.buildPlayer(context, vm.surround).apply { playWhenReady = true } }
 
     var hls by remember(item.key) { mutableStateOf(item.url.endsWith(".m3u8")) }
     var failed by remember(item.key) { mutableStateOf(false) }
@@ -100,8 +100,11 @@ fun PlayerScreen(vm: AppViewModel) {
         val l = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 if (live && !hls) { hls = true } else {
-                    failed = true; vm.mood = Mood.SideEye
-                    item.channel?.let { vm.channelFailed(it) }
+                    val c = item.channel
+                    val alt = c?.let { vm.alternative(it) }
+                    if (c != null) vm.channelFailed(c)
+                    if (alt != null) { vm.toast = "That version wasn't playing, trying ${alt.quality ?: "another"}"; vm.switchChannel(alt) }
+                    else { failed = true; vm.mood = Mood.SideEye }
                 }
             }
             override fun onPlaybackStateChanged(state: Int) {
@@ -235,7 +238,7 @@ private fun LiveInfo(vm: AppViewModel, item: Playable, actions: Boolean, firstAc
             Box(Modifier.size(44.dp, 26.dp).glass(false, RoundedCornerShape(8.dp))) { Art(ch.icon, ch.name, Modifier.fillMaxSize().padding(3.dp), ContentScale.Fit) }
             Text("LIVE", color = Color.White, fontFamily = P.Sans, fontWeight = FontWeight.ExtraBold, fontSize = 10.sp,
                 modifier = Modifier.background(P.Red, RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 3.dp))
-            Text("${ch.num}  ${ch.name}" + vm.categoryName(ch.categoryId).let { if (it.isBlank()) "" else "  ·  $it" },
+            Text("${ch.num}  ${ch.name}" + (ch.quality?.let { "  ·  $it" } ?: "") + vm.categoryName(ch.categoryId).let { if (it.isBlank()) "" else "  ·  $it" },
                 color = P.Sub, fontFamily = P.Sans, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(now?.title ?: ch.name, color = P.Text, fontFamily = P.Sans, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, maxLines = 1,

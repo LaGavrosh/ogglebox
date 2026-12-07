@@ -204,7 +204,7 @@ fun SearchScreen(vm: AppViewModel) {
                 Shelf("Channels") {
                     items(ch, key = { it.streamId }) { c ->
                         val (now, _) = vm.nowNext(c)
-                        ChannelCard(vm, c.name, c.icon, now?.title, null, { vm.playChannel(c, ch) }, onFocused = { vm.loadEpg(c) })
+                        ChannelCard(vm, c.name, c.icon, now?.title, null, { vm.playChannel(c, ch) }, onFocused = { vm.loadEpg(c) }, quality = c.quality)
                     }
                 }
             }

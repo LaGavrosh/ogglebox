@@ -124,6 +124,10 @@ fun SettingsScreen(vm: AppViewModel) {
                     else MenuRow(vm, "Check for updates", { vm.checkUpdate() })
                 }
 
+                item { Group("Sound") }
+                item { MenuRow(vm, "Surround passthrough", { vm.changeSurround(!vm.surround) }, trailing = if (vm.surround) "On" else "Off") }
+                item { Text(if (vm.surround) "Dolby goes straight to your amplifier. Use the amplifier's own volume." else "The Shield decodes all sound, so the volume buttons always work. Turn on only if you have a surround amplifier.", style = T.Small) }
+
                 item { Group("Home") }
                 item { MenuRow(vm, "Continue watching", { vm.changeShowContinue(!vm.showContinueRow) }, trailing = if (vm.showContinueRow) "Shown" else "Hidden") }
                 item { MenuRow(vm, "Switch profile", { vm.go(Screen.Profiles) }) }

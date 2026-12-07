@@ -114,7 +114,7 @@ private fun MultiTile(vm: AppViewModel, c: Channel, audio: Boolean) {
     var hls by remember(c.streamId) { mutableStateOf(vm.prefs.preferHls) }
     var failed by remember(c.streamId) { mutableStateOf(false) }
     var loading by remember(c.streamId) { mutableStateOf(true) }
-    val player = remember(c.streamId) { ExoPlayer.Builder(context).build().apply { playWhenReady = true } }
+    val player = remember(c.streamId) { ie.ogglebox.tv.player.buildPlayer(context, vm.surround).apply { playWhenReady = true } }
     DisposableEffect(player) { onDispose { player.release() } }
     LaunchedEffect(c.streamId, hls) { player.setMediaItem(MediaItem.fromUri(vm.liveUrlFor(c, hls))); player.prepare() }
     DisposableEffect(player) {

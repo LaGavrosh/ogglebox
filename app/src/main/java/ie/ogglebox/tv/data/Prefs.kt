@@ -128,6 +128,11 @@ class Prefs(context: Context) {
         get() = ints(pk("recentChannels"))
         set(v) = putInts(pk("recentChannels"), v)
 
+    /** Send Dolby/surround untouched to an amplifier (volume then can't be changed by the Shield). */
+    var surround: Boolean
+        get() = sp.getBoolean("surround", false)
+        set(v) = sp.edit().putBoolean("surround", v).apply()
+
     var preferHls: Boolean
         get() = sp.getBoolean("preferHls", false)
         set(v) = sp.edit().putBoolean("preferHls", v).apply()

@@ -95,7 +95,7 @@ fun LiveScreen(vm: AppViewModel) {
                         val (now, _) = vm.nowNext(c)
                         ChannelCard(vm, c.name, c.icon, (if (c.streamId in vm.favourites) "★ " else "") + (now?.title ?: c.name),
                             now?.progress(System.currentTimeMillis() / 1000), { vm.playChannel(c, list) }, width = 124.dp,
-                            onFocused = { vm.loadEpg(c) }, onLongClick = { options = c.streamId })
+                            onFocused = { vm.loadEpg(c) }, onLongClick = { options = c.streamId }, quality = c.quality)
                     }
                 }
             }
@@ -104,6 +104,7 @@ fun LiveScreen(vm: AppViewModel) {
     vm.channel(options)?.let { c ->
         OptionsSheet(vm, c.name, "Channel ${c.num}", buildList<Pair<String, () -> Unit>> {
             add("Watch" to { vm.playChannel(c, list) })
+            vm.versionsOf(c).filter { it.streamId != c.streamId }.forEach { v -> add("Watch ${v.quality ?: "other"} version (${v.num})" to { vm.playChannel(v, list) }) }
             add((if (c.streamId in vm.favourites) "Remove from My channels" else "Add to My channels") to { vm.toggleFavourite(c) })
             add("Record what's on" to { vm.recordNow(c) })
             add("Open in Multiview" to { vm.openMultiview(c) })

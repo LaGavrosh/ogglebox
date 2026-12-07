@@ -80,6 +80,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var allChannels by mutableStateOf<List<Channel>>(emptyList())
     private var byCategory: Map<String?, List<Channel>> = emptyMap()
     private var byId: Map<Int, Channel> = emptyMap()
+    private var variants: Map<String, List<Channel>> = emptyMap()
+    fun versionsOf(c: Channel): List<Channel> = variants["${c.categoryId}|${c.name.lowercase()}"] ?: listOf(c)
+    /** The next-best version of a channel to try when one won't play. */
+    fun alternative(c: Channel): Channel? = versionsOf(c).let { v -> v.getOrNull(v.indexOfFirst { it.streamId == c.streamId } + 1) }
+    var surround by mutableStateOf(prefs.surround); private set
+    fun changeSurround(v: Boolean) { surround = v; prefs.surround = v }
     var hiddenCategories by mutableStateOf(prefs.hiddenCategories); private set
     var homeFirst by mutableStateOf(prefs.homeFirst); private set
     var deadCounts by mutableStateOf(prefs.deadCounts); private set
@@ -265,10 +271,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun loadLive(acc: Account) = coroutineScope {
         val cats = async { Xtream.liveCategories(acc) }
         val streams = async { Xtream.liveStreams(acc) }
-        val list = streams.await().map { it.copy(name = Names.channel(it.name)) }
+        val full = streams.await().map { c -> val (q, r) = Names.quality(c.name); c.copy(name = Names.channel(c.name), quality = q, qrank = r) }
+        // Same channel in the same group in several qualities: keep the best, remember the others as fall-backs.
+        variants = full.groupBy { "${it.categoryId}|${it.name.lowercase()}" }.mapValues { (_, v) -> v.sortedWith(compareByDescending<Channel> { it.qrank }.thenBy { it.num }) }
+        val list = full.filter { c -> variants["${c.categoryId}|${c.name.lowercase()}"]?.firstOrNull()?.streamId == c.streamId }
         allChannels = list
         byCategory = list.groupBy { it.categoryId }
-        byId = list.associateBy { it.streamId }
+        byId = full.associateBy { it.streamId }
         rawCategories = cats.await().filter { byCategory[it.id].orEmpty().isNotEmpty() }
         applyGroupNames()
         if (!prefs.tidyApplied) {

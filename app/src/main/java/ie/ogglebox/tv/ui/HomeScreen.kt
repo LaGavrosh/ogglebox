@@ -157,7 +157,7 @@ fun ChannelShelf(vm: AppViewModel, title: String, list: List<Channel>, first: Fo
             val (now, next) = vm.nowNext(c)
             ChannelCard(
                 vm, c.name, c.icon, now?.title, now?.progress(System.currentTimeMillis() / 1000), { vm.playChannel(c, list) },
-                focusRequester = if (i == 0) first else null,
+                focusRequester = if (i == 0) first else null, quality = c.quality,
                 onFocused = {
                     vm.loadEpg(c)
                     vm.spotlight = Spotlight(

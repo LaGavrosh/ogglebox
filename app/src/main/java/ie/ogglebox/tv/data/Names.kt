@@ -12,8 +12,8 @@ object Names {
         """^\s*(UK|IE|IRL|US|USA|DS|INT|VIP|EU|CA|AU|NZ|FR|DE|ES|IT|NL|PT|AF|AR|IN|PK|TR|PL)\s*[:|\-~•]+\s*""",
         RegexOption.IGNORE_CASE,
     )
-    private val bracketTag = Regex("""\s*[\[(](FHD|HD|SD|HEVC|H265|RAW|50FPS|60FPS|MULTI|BACKUP|VIP)[\])]""", RegexOption.IGNORE_CASE)
-    private val qualitySuffix = Regex("""\s+(FHD|HD|SD|HEVC|H265|RAW|50FPS|60FPS)$""", RegexOption.IGNORE_CASE)
+    private val bracketTag = Regex("""\s*[\[(](4K|UHD|FHD|HD|SD|HEVC|H265|RAW|50FPS|60FPS|MULTI|BACKUP|VIP)[\])]""", RegexOption.IGNORE_CASE)
+    private val qualitySuffix = Regex("""\s+(4K|UHD|FHD|HD|SD|HEVC|H265|RAW|50FPS|60FPS)$""", RegexOption.IGNORE_CASE)
     private val separators = Regex("""[~|•►▶»«*#=_]+|\s[-–—:]+\s|^\s*[-–—:]+|[-–—:]+\s*$""")
 
     private fun word(w: String): String {
@@ -31,6 +31,20 @@ object Names {
             .split(Regex("\\s+")).filter { it.isNotBlank() && it.uppercase() !in groupNoise && it.any(Char::isLetterOrDigit) }
             .joinToString(" ")
         return tidyWords(cleaned).ifBlank { raw.trim() }
+    }
+
+    /** The picture quality hidden in a channel's name, as a badge and a rank (higher is better). */
+    fun quality(raw: String): Pair<String?, Int> {
+        val u = " " + raw.uppercase().replace(Regex("[\\[\\]()|:~_-]"), " ") + " "
+        fun has(vararg t: String) = t.any { u.contains(" $it ") }
+        return when {
+            has("4K", "UHD", "2160P", "2160") -> "4K" to 5
+            has("FHD", "1080P", "1080") -> "FHD" to 4
+            has("HEVC", "H265") -> "HD" to 3
+            has("HD", "720P", "720") -> "HD" to 3
+            has("SD", "576P", "480P") -> "SD" to 1
+            else -> null to 2
+        }
     }
 
     fun channel(raw: String): String {

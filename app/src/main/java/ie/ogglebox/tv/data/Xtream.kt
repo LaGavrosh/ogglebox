@@ -22,7 +22,10 @@ data class Account(val server: String, val username: String, val password: Strin
 data class UserInfo(val active: Boolean, val status: String, val expires: Long?, val maxConnections: Int)
 data class Category(val id: String, val name: String)
 
-data class Channel(val streamId: Int, val num: Int, val name: String, val icon: String?, val categoryId: String?)
+data class Channel(
+    val streamId: Int, val num: Int, val name: String, val icon: String?, val categoryId: String?,
+    val quality: String? = null, val qrank: Int = 2,
+)
 
 data class Movie(val streamId: Int, val name: String, val poster: String?, val categoryId: String?, val ext: String, val rating: String?)
 
