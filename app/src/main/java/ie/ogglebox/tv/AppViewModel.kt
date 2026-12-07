@@ -15,6 +15,7 @@ import ie.ogglebox.tv.data.Channel
 import ie.ogglebox.tv.data.Episode
 import ie.ogglebox.tv.data.Movie
 import ie.ogglebox.tv.data.Prefs
+import ie.ogglebox.tv.data.Profile
 import ie.ogglebox.tv.data.Programme
 import ie.ogglebox.tv.data.Recording
 import ie.ogglebox.tv.data.Resume
@@ -34,7 +35,7 @@ import java.io.File
 import java.io.IOException
 import java.util.UUID
 
-enum class Screen { Intro, Login, Home, Live, Films, Series, SeriesDetail, Player, Multiview, Recordings, Settings }
+enum class Screen { Intro, Login, Profiles, Search, Home, Live, Films, Series, SeriesDetail, Player, Multiview, Recordings, Settings }
 enum class Mood { Normal, Sleepy, SideEye }
 
 /** Anything the player can play. */
@@ -50,6 +51,9 @@ data class Playable(
     val channel: Channel? = null,
     val next: Playable? = null,
 )
+
+/** What the big backdrop at the top of a screen is showing: whatever the remote is on. */
+data class Spotlight(val title: String, val meta: String, val image: String?, val progress: Float? = null)
 
 const val FAVOURITES_ID = "__fav"
 const val ALL_ID = "__all"
@@ -96,6 +100,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var zapList by mutableStateOf<List<Channel>>(emptyList()); private set
     var multiview = mutableStateListOf<Channel>()
 
+    // ---- Profiles ----
+    var profiles by mutableStateOf(prefs.profiles.ifEmpty { prefs.profileId; prefs.profiles }); private set
+    var profileId by mutableStateOf(prefs.profileId); private set
+    val profile: Profile? get() = profiles.firstOrNull { it.id == profileId } ?: profiles.firstOrNull()
+    var showContinueRow by mutableStateOf(prefs.showContinueRow); private set
+
+    // ---- Search ----
+    var query by mutableStateOf("")
+    var allMovies by mutableStateOf<List<Movie>?>(null); private set
+    var allSeries by mutableStateOf<List<Series>?>(null); private set
+    private var searchLoading = false
+
+    // ---- Home ----
+    var spotlight by mutableStateOf<Spotlight?>(null)
+    var options by mutableStateOf<Resume?>(null)
+
     // ---- Mascot ----
     var lookAt by mutableStateOf<Offset?>(null)
     var mood by mutableStateOf(Mood.Normal)
@@ -119,8 +139,68 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         stack.removeAt(stack.lastIndex); return true
     }
     fun introDone() {
-        stack.clear(); stack.add(if (account == null) Screen.Login else Screen.Home)
+        stack.clear(); stack.add(afterSignIn())
     }
+    private fun afterSignIn(): Screen = when {
+        account == null -> Screen.Login
+        profiles.size > 1 -> Screen.Profiles
+        else -> Screen.Home
+    }
+
+    // ---------------- Profiles ----------------
+    fun selectProfile(id: String) {
+        prefs.profileId = id; profileId = id
+        favourites = prefs.favourites; recentChannels = prefs.recentChannels; resumes = prefs.resumes
+        showContinueRow = prefs.showContinueRow
+        spotlight = null
+        stack.clear(); stack.add(Screen.Home)
+    }
+    fun addProfile(name: String) {
+        val clean = name.trim().ifBlank { return }.take(20)
+        val p = Profile("p" + System.currentTimeMillis().toString(36), clean, profiles.size % 6)
+        profiles = profiles + p; prefs.profiles = profiles
+    }
+    fun renameProfile(id: String, name: String) {
+        val clean = name.trim().ifBlank { return }.take(20)
+        profiles = profiles.map { if (it.id == id) it.copy(name = clean) else it }; prefs.profiles = profiles
+    }
+    fun recolourProfile(id: String) {
+        profiles = profiles.map { if (it.id == id) it.copy(colour = (it.colour + 1) % 6) else it }; prefs.profiles = profiles
+    }
+    fun deleteProfile(id: String) {
+        if (profiles.size <= 1) return
+        profiles = profiles.filter { it.id != id }; prefs.profiles = profiles
+        if (profileId == id) { prefs.profileId = profiles.first().id; profileId = profiles.first().id; selectProfile(profileId) }
+    }
+
+    // ---------------- Carry on watching ----------------
+    fun removeResume(key: String) {
+        resumes = resumes.filter { it.key != key }; prefs.resumes = resumes
+    }
+    fun changeShowContinue(v: Boolean) { showContinueRow = v; prefs.showContinueRow = v }
+
+    // ---------------- Search ----------------
+    fun openSearch() {
+        go(Screen.Search)
+        val acc = account ?: return
+        if (searchLoading || (allMovies != null && allSeries != null)) return
+        searchLoading = true
+        viewModelScope.launch {
+            val m = runCatching { Xtream.movies(acc, null) }.getOrDefault(emptyList())
+            allMovies = m
+            val sr = runCatching { Xtream.series(acc, null) }.getOrDefault(emptyList())
+            allSeries = sr
+            searchLoading = false
+        }
+    }
+    private fun matches(name: String, q: String): Boolean {
+        val n = name.lowercase()
+        return q.lowercase().split(' ').filter { it.isNotBlank() }.all { n.contains(it) }
+    }
+    val searchChannels: List<Channel> get() = query.trim().let { q -> if (q.length < 2) emptyList() else channels.filter { matches(it.name, q) }.take(40) }
+    val searchMovies: List<Movie> get() = query.trim().let { q -> if (q.length < 2) emptyList() else allMovies.orEmpty().filter { matches(it.name, q) }.take(40) }
+    val searchSeries: List<Series> get() = query.trim().let { q -> if (q.length < 2) emptyList() else allSeries.orEmpty().filter { matches(it.name, q) }.take(40) }
+    val searchReady: Boolean get() = allMovies != null && allSeries != null
 
     // ---------------- Account ----------------
     fun login(serverIn: String, username: String, password: String) {
@@ -136,7 +216,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 userInfo = info; prefs.maxConnections = info.maxConnections
                 prefs.account = acc; account = acc
                 loadLive(acc)
-                stack.clear(); stack.add(Screen.Home)
+                stack.clear(); stack.add(afterSignIn())
             } catch (e: Exception) { error = friendly(e) } finally { loading = false }
         }
     }
@@ -156,6 +236,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.account = null; account = null
         allChannels = emptyList(); allCategories = emptyList(); byCategory = emptyMap(); byId = emptyMap()
         movies.clear(); seriesLists.clear(); vodCategories = emptyList(); seriesCategories = emptyList()
+        allMovies = null; allSeries = null
         epg.clear(); epgFetchedAt.clear()
         stack.clear(); stack.add(Screen.Login)
     }

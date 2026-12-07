@@ -58,6 +58,12 @@ data class SeriesRule(val id: String, val streamId: Int, val channel: String, va
     }
 }
 
+/** Someone in the house. Each profile has its own Carry on watching, favourites and recent channels. */
+data class Profile(val id: String, val name: String, val colour: Int) {
+    fun toJson() = JSONObject().put("id", id).put("name", name).put("colour", colour)
+    companion object { fun from(o: JSONObject) = Profile(o.optString("id"), o.optString("name"), o.optInt("colour")) }
+}
+
 /** Everything OggleBox keeps on the Shield. Logins never leave the device. */
 class Prefs(context: Context) {
     private val sp = context.applicationContext.getSharedPreferences("ogglebox", Context.MODE_PRIVATE)
@@ -80,17 +86,47 @@ class Prefs(context: Context) {
         get() = sp.getInt("maxConnections", 1)
         set(v) = sp.edit().putInt("maxConnections", v).apply()
 
+    // ---- Profiles ----
+    var profiles: List<Profile>
+        get() = list("profiles", Profile::from)
+        set(v) = putList("profiles", v.map { it.toJson() })
+
+    var profileId: String
+        get() = sp.getString("profile", null) ?: ensureProfile()
+        set(v) = sp.edit().putString("profile", v).apply()
+
+    /** First run after the update: make one profile and move the existing history into it. */
+    @Synchronized
+    private fun ensureProfile(): String {
+        val existing = profiles
+        if (existing.isNotEmpty()) return existing.first().id.also { sp.edit().putString("profile", it).apply() }
+        val p = Profile("p1", "Me", 0)
+        profiles = listOf(p)
+        sp.edit().apply {
+            sp.getString("favourites", null)?.let { putString("favourites_p1", it) }
+            sp.getString("recentChannels", null)?.let { putString("recentChannels_p1", it) }
+            sp.getString("resumes", null)?.let { putString("resumes_p1", it) }
+            putString("profile", "p1")
+        }.apply()
+        return "p1"
+    }
+    private fun pk(key: String) = "${key}_$profileId"
+
+    var showContinueRow: Boolean
+        get() = sp.getBoolean(pk("showContinue"), true)
+        set(v) = sp.edit().putBoolean(pk("showContinue"), v).apply()
+
     private fun ints(key: String) = sp.getString(key, "")!!.split(',').mapNotNull { it.toIntOrNull() }
     private fun putInts(key: String, v: Collection<Int>) = sp.edit().putString(key, v.joinToString(",")).apply()
     private fun strings(key: String): Set<String> = sp.getStringSet(key, null)?.toSet() ?: emptySet()
 
     var favourites: Set<Int>
-        get() = ints("favourites").toSet()
-        set(v) = putInts("favourites", v)
+        get() = ints(pk("favourites")).toSet()
+        set(v) = putInts(pk("favourites"), v)
 
     var recentChannels: List<Int>
-        get() = ints("recentChannels")
-        set(v) = putInts("recentChannels", v)
+        get() = ints(pk("recentChannels"))
+        set(v) = putInts(pk("recentChannels"), v)
 
     var preferHls: Boolean
         get() = sp.getBoolean("preferHls", false)
@@ -128,8 +164,8 @@ class Prefs(context: Context) {
     }
 
     var resumes: List<Resume>
-        get() = list("resumes", Resume::from)
-        set(v) = putList("resumes", v.sortedByDescending { it.updatedAt }.take(60).map { it.toJson() })
+        get() = list(pk("resumes"), Resume::from)
+        set(v) = putList(pk("resumes"), v.sortedByDescending { it.updatedAt }.take(60).map { it.toJson() })
 
     var recordings: List<Recording>
         get() = list("recordings", Recording::from)

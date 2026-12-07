@@ -59,7 +59,7 @@ fun IntroScreen(onDone: () -> Unit) {
         onDone()
     }
     Box(
-        Modifier.fillMaxSize().background(Color(0xFF0C0919))
+        Modifier.fillMaxSize().background(P.Bg)
             .focusRequester(focus)
             .onKeyEvent { if (it.type == KeyEventType.KeyDown) { onDone(); true } else false }
             .focusable(),

@@ -107,8 +107,9 @@ object Xtream {
         }
     }
 
-    suspend fun movies(acc: Account, categoryId: String): List<Movie> {
-        val text = get(acc, "&action=get_vod_streams&category_id=${enc(categoryId)}")
+    /** Films in one group, or every film when [categoryId] is null (used for search). */
+    suspend fun movies(acc: Account, categoryId: String?): List<Movie> {
+        val text = get(acc, "&action=get_vod_streams" + (categoryId?.let { "&category_id=${enc(it)}" } ?: ""))
         return withContext(Dispatchers.Default) {
             val a = arr(text)
             (0 until a.length()).mapNotNull { i ->
@@ -120,8 +121,8 @@ object Xtream {
         }
     }
 
-    suspend fun series(acc: Account, categoryId: String): List<Series> {
-        val text = get(acc, "&action=get_series&category_id=${enc(categoryId)}")
+    suspend fun series(acc: Account, categoryId: String?): List<Series> {
+        val text = get(acc, "&action=get_series" + (categoryId?.let { "&category_id=${enc(it)}" } ?: ""))
         return withContext(Dispatchers.Default) {
             val a = arr(text)
             (0 until a.length()).mapNotNull { i ->
