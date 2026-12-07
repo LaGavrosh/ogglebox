@@ -31,6 +31,8 @@ import ie.ogglebox.tv.ui.LoginScreen
 import ie.ogglebox.tv.ui.MultiviewScreen
 import ie.ogglebox.tv.ui.P
 import ie.ogglebox.tv.ui.ProfilesScreen
+import ie.ogglebox.tv.ui.GuideScreen
+import ie.ogglebox.tv.ui.ProfileMenu
 import ie.ogglebox.tv.ui.SearchScreen
 import ie.ogglebox.tv.ui.glass
 import androidx.compose.foundation.shape.CircleShape
@@ -63,7 +65,7 @@ class MainActivity : ComponentActivity() {
 fun OggleBoxApp(vm: AppViewModel = viewModel()) {
     MaterialTheme(colorScheme = darkColorScheme(primary = P.Text, background = P.Bg, surface = P.Bg, onSurface = P.Text, onBackground = P.Text)) {
         Box(Modifier.fillMaxSize().background(P.Bg)) {
-            BackHandler(enabled = vm.screen != Screen.Home && vm.screen != Screen.Login && vm.screen != Screen.Intro && vm.screen != Screen.Player && vm.options == null) {
+            BackHandler(enabled = vm.screen != Screen.Home && vm.screen != Screen.Login && vm.screen != Screen.Intro && vm.screen != Screen.Player && vm.options == null && !vm.profileMenu) {
                 vm.back()
             }
             when (vm.screen) {
@@ -73,6 +75,7 @@ fun OggleBoxApp(vm: AppViewModel = viewModel()) {
                 Screen.Search -> SearchScreen(vm)
                 Screen.Home -> HomeScreen(vm)
                 Screen.Live -> LiveScreen(vm)
+                Screen.Guide -> GuideScreen(vm)
                 Screen.Films -> FilmsScreen(vm)
                 Screen.Series -> SeriesScreen(vm)
                 Screen.SeriesDetail -> SeriesDetailScreen(vm)
@@ -81,10 +84,11 @@ fun OggleBoxApp(vm: AppViewModel = viewModel()) {
                 Screen.Recordings -> RecordingsScreen(vm)
                 Screen.Settings -> SettingsScreen(vm)
             }
+            if (vm.profileMenu) ProfileMenu(vm)
             vm.toast?.let { msg ->
                 LaunchedEffect(msg) { delay(4500); vm.toast = null }
                 Text(
-                    msg, color = P.Text, fontSize = 15.sp, fontFamily = P.Sans, fontWeight = FontWeight.SemiBold,
+                    msg, color = P.Text, fontSize = 12.sp, fontFamily = P.Sans, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 36.dp)
                         .glass(true, CircleShape).background(P.Bg.copy(alpha = 0.6f)).padding(horizontal = 22.dp, vertical = 12.dp),
                 )

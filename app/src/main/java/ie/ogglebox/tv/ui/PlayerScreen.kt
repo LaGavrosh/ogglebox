@@ -132,6 +132,7 @@ fun PlayerScreen(vm: AppViewModel) {
         }
     }
     LaunchedEffect(item.key) { showInfo = true; poke++ }
+    LaunchedEffect(item.key) { if (live) { delay(60_000); item.channel?.let { vm.markWatched(it) } } }
     LaunchedEffect(poke, showList, showActions, paused) {
         if (!showList && !showActions && !paused) { delay(5000); showInfo = false }
     }
@@ -191,12 +192,12 @@ fun PlayerScreen(vm: AppViewModel) {
 
         if (failed) {
             Column(Modifier.align(Alignment.Center).glass(false, RoundedCornerShape(24.dp)).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                EyesMark(vm, 90.dp)
-                Text("This one won't play right now", color = P.Text, fontFamily = P.Sans, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.padding(top = 14.dp))
-                Text(if (live) "Press ▲ or ▼ to try another channel." else "Press Back and try again in a minute.", color = P.Sub, fontFamily = P.Sans, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+                EyesMark(vm, 64.dp)
+                Text("This one won't play right now", color = P.Text, fontFamily = P.Sans, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.padding(top = 14.dp))
+                Text(if (live) "Press ▲ or ▼ to try another channel." else "Press Back and try again in a minute.", color = P.Sub, fontFamily = P.Sans, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
             }
         } else if (buffering) {
-            Box(Modifier.align(Alignment.Center)) { EyesLoader(96.dp) }
+            Box(Modifier.align(Alignment.Center)) { EyesLoader(64.dp) }
         }
         if (vm.mood == Mood.Sleepy) {
             Box(Modifier.align(Alignment.TopEnd).padding(26.dp).glass(false, RoundedCornerShape(18.dp)).padding(12.dp)) { EyesMark(vm, 64.dp) }
@@ -215,11 +216,11 @@ fun PlayerScreen(vm: AppViewModel) {
 @Composable
 private fun InfoShell(content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.align(Alignment.TopEnd).padding(24.dp).glass(false, CircleShape).padding(horizontal = 14.dp, vertical = 6.dp)) { Clock(size = 16) }
+        Box(Modifier.align(Alignment.TopEnd).padding(24.dp).glass(false, CircleShape).padding(horizontal = 14.dp, vertical = 6.dp)) { Clock(size = 12) }
         Column(
             Modifier.align(Alignment.BottomStart).fillMaxWidth()
                 .background(Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color(0xE6000000)))
-                .padding(start = 40.dp, end = 40.dp, top = 80.dp, bottom = 30.dp),
+                .padding(start = 48.dp, end = 48.dp, top = 70.dp, bottom = 26.dp),
         ) { content() }
     }
 }
@@ -231,20 +232,20 @@ private fun LiveInfo(vm: AppViewModel, item: Playable, actions: Boolean, firstAc
     val nowSec = System.currentTimeMillis() / 1000
     InfoShell {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(54.dp, 32.dp).glass(false, RoundedCornerShape(8.dp))) { Art(ch.icon, ch.name, Modifier.fillMaxSize().padding(3.dp), ContentScale.Fit) }
+            Box(Modifier.size(44.dp, 26.dp).glass(false, RoundedCornerShape(8.dp))) { Art(ch.icon, ch.name, Modifier.fillMaxSize().padding(3.dp), ContentScale.Fit) }
             Text("LIVE", color = Color.White, fontFamily = P.Sans, fontWeight = FontWeight.ExtraBold, fontSize = 10.sp,
                 modifier = Modifier.background(P.Red, RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 3.dp))
             Text("${ch.num}  ${ch.name}" + vm.categoryName(ch.categoryId).let { if (it.isBlank()) "" else "  ·  $it" },
-                color = P.Sub, fontFamily = P.Sans, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                color = P.Sub, fontFamily = P.Sans, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text(now?.title ?: ch.name, color = P.Text, fontFamily = P.Sans, fontWeight = FontWeight.ExtraBold, fontSize = 32.sp, maxLines = 1,
+        Text(now?.title ?: ch.name, color = P.Text, fontFamily = P.Sans, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
         val line = buildString {
             if (now != null) append("${hhmm(now.start)} – ${hhmm(now.end)}")
             if (next != null) append((if (isNotEmpty()) "   ·   " else "") + "Next: ${next.title} at ${hhmm(next.start)}")
             if (isEmpty()) append("No guide information for this channel")
         }
-        Text(line, color = P.Sub, fontFamily = P.Sans, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+        Text(line, color = P.Sub, fontFamily = P.Sans, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
         if (now != null) ProgressBar(now.progress(nowSec), Modifier.padding(top = 14.dp).fillMaxWidth().height(5.dp), color = P.Red)
         if (actions) {
             Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -262,13 +263,13 @@ private fun LiveInfo(vm: AppViewModel, item: Playable, actions: Boolean, firstAc
 @Composable
 private fun VodInfo(item: Playable, pos: Long, dur: Long, paused: Boolean) {
     InfoShell {
-        Text(item.subtitle, color = P.Sub, fontFamily = P.Sans, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1)
-        Text(item.title, color = P.Text, fontFamily = P.Sans, fontWeight = FontWeight.ExtraBold, fontSize = 32.sp, maxLines = 1,
+        Text(item.subtitle, color = P.Sub, fontFamily = P.Sans, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, maxLines = 1)
+        Text(item.title, color = P.Text, fontFamily = P.Sans, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
         Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(clock(pos), color = P.Text, fontFamily = P.Sans, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Text(clock(pos), color = P.Text, fontFamily = P.Sans, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
             ProgressBar(if (dur > 0) pos.toFloat() / dur else 0f, Modifier.weight(1f).height(6.dp), color = P.Red)
-            Text("-" + clock((dur - pos).coerceAtLeast(0)), color = P.Sub, fontFamily = P.Sans, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Text("-" + clock((dur - pos).coerceAtLeast(0)), color = P.Sub, fontFamily = P.Sans, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
         }
         Text(
             (if (paused) "Paused   ·   " else "") + "OK play/pause    ◀ back 10s    ▶ forward 30s" + (if (item.next != null) "    ·    Up next: ${item.next.subtitle}" else ""),
@@ -289,9 +290,9 @@ private fun ChannelList(vm: AppViewModel, onClose: () -> Unit) {
     val state = rememberLazyListState(initialFirstVisibleItemIndex = (start - 3).coerceAtLeast(0))
     val cur = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(80); runCatching { cur.requestFocus() } }
-    Box(Modifier.fillMaxHeight().width(400.dp).padding(16.dp).glass(false, RoundedCornerShape(24.dp)).background(Color(0xD912121A))) {
+    Box(Modifier.fillMaxHeight().width(330.dp).padding(14.dp).glass(false, RoundedCornerShape(24.dp)).background(Color(0xD912121A))) {
         Column(Modifier.padding(start = 18.dp, top = 20.dp, end = 14.dp)) {
-            Text("Channels", color = P.Text, fontFamily = P.Sans, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
+            Text("Channels", color = P.Text, fontFamily = P.Sans, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
             Text("OK to watch  ·  ▶ to favourite", color = P.Faint, fontFamily = P.Sans, fontSize = 11.sp)
             LazyColumn(state = state, contentPadding = PaddingValues(top = 12.dp, bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 itemsIndexed(list, key = { _, c -> c.streamId }) { i, c ->
@@ -312,7 +313,7 @@ private fun ChannelList(vm: AppViewModel, onClose: () -> Unit) {
                             Box(Modifier.size(44.dp, 28.dp).glass(false, RoundedCornerShape(6.dp))) { Art(c.icon, c.name, Modifier.fillMaxSize().padding(2.dp), ContentScale.Fit) }
                             Column(Modifier.weight(1f)) {
                                 Text((if (c.streamId in vm.favourites) "★ " else "") + c.name, color = if (playing) P.Red else P.Text, fontFamily = P.Sans,
-                                    fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(now?.title ?: " ", color = P.Sub, fontFamily = P.Sans, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }

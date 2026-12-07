@@ -60,8 +60,8 @@ fun MultiviewScreen(vm: AppViewModel) {
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (n < 2) {
             Column(Modifier.align(Alignment.Center).glass(false, RoundedCornerShape(28.dp)).padding(34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                EyesMark(vm, 90.dp)
-                Text("Your plan allows one screen at a time", color = P.Text, fontFamily = P.Sans, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, modifier = Modifier.padding(top = 16.dp))
+                EyesMark(vm, 64.dp)
+                Text("Your plan allows one screen at a time", color = P.Text, fontFamily = P.Sans, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, modifier = Modifier.padding(top = 16.dp))
                 Text("Multiview needs a plan with 2 or more connections. If you upgrade, it switches on by itself.",
                     color = P.Sub, fontFamily = P.Sans, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp).width(480.dp))
                 Pill("Back home", { vm.back() }, Modifier.padding(top = 20.dp), vm, primary = true, focusRequester = first)
@@ -136,6 +136,6 @@ private fun MultiTile(vm: AppViewModel, c: Channel, audio: Boolean) {
         Text("${c.num}  ${c.name}" + if (audio) "   ·   Sound" else "", color = P.Text, fontFamily = P.Sans, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, maxLines = 1,
             modifier = Modifier.padding(10.dp).glass(audio, CircleShape).background(Color.Black.copy(alpha = 0.35f)).padding(horizontal = 10.dp, vertical = 4.dp))
         if (failed) Text("Not playing", color = P.Sub, fontFamily = P.Sans, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.align(Alignment.Center))
-        else if (loading) Box(Modifier.align(Alignment.Center)) { EyesLoader(60.dp) }
+        else if (loading) Box(Modifier.align(Alignment.Center)) { EyesLoader(48.dp) }
     }
 }

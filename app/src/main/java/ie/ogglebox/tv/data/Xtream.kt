@@ -26,7 +26,7 @@ data class Channel(val streamId: Int, val num: Int, val name: String, val icon: 
 
 data class Movie(val streamId: Int, val name: String, val poster: String?, val categoryId: String?, val ext: String, val rating: String?)
 
-data class Series(val seriesId: Int, val name: String, val cover: String?, val categoryId: String?, val plot: String?)
+data class Series(val seriesId: Int, val name: String, val cover: String?, val categoryId: String?, val plot: String?, val backdrop: String? = null, val year: String? = null, val rating: String? = null)
 
 data class Episode(
     val id: String, val season: Int, val number: Int, val title: String, val ext: String,
@@ -128,7 +128,9 @@ object Xtream {
             (0 until a.length()).mapNotNull { i ->
                 val o = a.optJSONObject(i) ?: return@mapNotNull null
                 val id = o.optString("series_id").toIntOrNull() ?: return@mapNotNull null
-                Series(id, o.optString("name").trim(), o.url("cover"), o.str("category_id"), o.str("plot"))
+                Series(id, o.optString("name").trim(), o.url("cover"), o.str("category_id"), o.str("plot"),
+                    o.optJSONArray("backdrop_path")?.optString(0)?.takeIf { it.startsWith("http") },
+                    (o.str("releaseDate") ?: o.str("release_date"))?.take(4), o.str("rating")?.takeIf { it != "0" })
             }.distinctBy { it.seriesId }
         }
     }
@@ -141,6 +143,7 @@ object Xtream {
         val series = s.copy(
             cover = info?.url("cover") ?: s.cover,
             plot = info?.str("plot") ?: s.plot,
+            backdrop = info?.optJSONArray("backdrop_path")?.optString(0)?.takeIf { it.startsWith("http") } ?: s.backdrop,
         )
         val seasons = sortedMapOf<Int, List<Episode>>()
         val eps = json.optJSONObject("episodes")

@@ -1,5 +1,6 @@
 package ie.ogglebox.tv.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -30,20 +33,18 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private fun day(sec: Long) = SimpleDateFormat("EEE d MMM · HH:mm", Locale.getDefault()).format(Date(sec * 1000))
+private fun day(sec: Long) = SimpleDateFormat("EEE d MMM  ·  HH:mm", Locale.getDefault()).format(Date(sec * 1000))
 
 @Composable
-private fun Group(text: String) {
-    Text(text, color = P.Faint, fontFamily = P.Sans, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
-}
+private fun Group(text: String) { Text(text.uppercase(), style = T.Caption, modifier = Modifier.padding(top = 14.dp, bottom = 2.dp)) }
 
 @Composable
 private fun RowItem(vm: AppViewModel, title: String, sub: String, action: String?, onClick: () -> Unit, onAction: (() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Tile(onClick, Modifier.weight(1f), vm, RoundedCornerShape(14.dp), scaleBy = 1.01f, ring = false) { focused ->
-            Column(Modifier.fillMaxWidth().glass(focused, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 12.dp)) {
-                Text(title, color = P.Text, fontFamily = P.Sans, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(sub, color = P.Sub, fontFamily = P.Sans, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Tile(onClick, Modifier.weight(1f), vm, RoundedCornerShape(10.dp), scaleBy = 1.01f, ring = false) { f ->
+            Column(Modifier.fillMaxWidth().background(if (f) Color.White else P.Card).padding(horizontal = 14.dp, vertical = 9.dp)) {
+                Text(title, style = T.Item.copy(fontSize = 13.sp, color = if (f) P.Ink else P.Text), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(sub, style = T.Small.copy(color = if (f) P.Ink.copy(alpha = 0.6f) else P.Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         if (action != null && onAction != null) Pill(action, onAction, vm = vm, small = true)
@@ -61,32 +62,25 @@ fun RecordingsScreen(vm: AppViewModel) {
     val failed = recs.filter { it.status == "failed" }
     Column(Modifier.fillMaxSize()) {
         Header(vm)
-        Row(Modifier.fillMaxSize().padding(start = 40.dp, end = 40.dp, top = 26.dp), horizontalArrangement = Arrangement.spacedBy(34.dp)) {
-            LazyColumn(Modifier.weight(1.4f), contentPadding = PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxSize().padding(start = H_PAD.dp, end = H_PAD.dp, top = 16.dp), horizontalArrangement = Arrangement.spacedBy(30.dp)) {
+            LazyColumn(Modifier.weight(1.4f), contentPadding = PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 item { PageTitle("Recordings", modifier = Modifier) }
-                item {
-                    Text("%.0f GB free on %s".format(Storage.freeGb(ctx), if (ctx.getExternalFilesDirs(null).size > 1) "your drives" else "this Shield"),
-                        color = P.Faint, fontFamily = P.Sans, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
-                }
-                if (recs.isEmpty()) item { Text("Nothing recorded yet. While watching live TV, press OK and choose Record.", color = P.Sub, fontFamily = P.Sans, fontSize = 14.sp) }
-                if (now.isNotEmpty()) item { Group("RECORDING NOW") }
-                items(now, key = { "n" + it.id }) { r -> RowItem(vm, "● ${r.title}", "${r.channel} · until ${hhmm(r.end)}", "Stop", { vm.playRecording(r) }) { vm.stopRecording(r) } }
-                if (done.isNotEmpty()) item { Group("READY TO WATCH") }
-                items(done, key = { "d" + it.id }) { r -> RowItem(vm, r.title, "${r.channel} · ${day(r.start)}", "Delete", { vm.playRecording(r) }) { vm.deleteRecording(r) } }
-                if (upcoming.isNotEmpty()) item { Group("COMING UP") }
-                items(upcoming, key = { "u" + it.id }) { r -> RowItem(vm, r.title, "${r.channel} · ${day(r.start)}", "Cancel", {}) { vm.deleteRecording(r) } }
-                if (failed.isNotEmpty()) item { Group("DIDN'T WORK") }
-                items(failed, key = { "f" + it.id }) { r -> RowItem(vm, r.title, "${r.channel} · ${day(r.start)} · the stream wasn't available", "Remove", {}) { vm.deleteRecording(r) } }
+                item { Text("%.0f GB free on %s".format(Storage.freeGb(ctx), if (ctx.getExternalFilesDirs(null).size > 1) "your drives" else "this Shield"), style = T.Small) }
+                if (recs.isEmpty()) item { Text("Nothing recorded yet. In the Guide, pick a programme and press OK to record it.", style = T.Meta, modifier = Modifier.padding(top = 12.dp)) }
+                if (now.isNotEmpty()) item { Group("Recording now") }
+                items(now, key = { "n" + it.id }) { r -> RowItem(vm, "● ${r.title}", "${r.channel}  ·  until ${hhmm(r.end)}", "Stop", { vm.playRecording(r) }) { vm.stopRecording(r) } }
+                if (done.isNotEmpty()) item { Group("Ready to watch") }
+                items(done, key = { "d" + it.id }) { r -> RowItem(vm, r.title, "${r.channel}  ·  ${day(r.start)}", "Delete", { vm.playRecording(r) }) { vm.deleteRecording(r) } }
+                if (upcoming.isNotEmpty()) item { Group("Coming up") }
+                items(upcoming, key = { "u" + it.id }) { r -> RowItem(vm, r.title, "${r.channel}  ·  ${day(r.start)}", "Cancel", {}) { vm.deleteRecording(r) } }
+                if (failed.isNotEmpty()) item { Group("Didn't work") }
+                items(failed, key = { "f" + it.id }) { r -> RowItem(vm, r.title, "${r.channel}  ·  ${day(r.start)}  ·  stream wasn't available", "Remove", {}) { vm.deleteRecording(r) } }
             }
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 item { PageTitle("Series recordings", modifier = Modifier) }
-                item { Text("New episodes record by themselves. Set one up from live TV: press OK, then Record the series.",
-                    color = P.Faint, fontFamily = P.Sans, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp)) }
+                item { Text("New episodes record by themselves.", style = T.Small) }
                 items(vm.rules, key = { it.id }) { rule -> RowItem(vm, rule.match, "on ${rule.channel}", "Stop", {}) { vm.deleteRule(rule) } }
-                if (vm.maxConnections <= 1) item {
-                    Text("Your plan allows one connection, so you can't watch a different channel while something records.",
-                        color = P.Sub, fontFamily = P.Sans, fontSize = 12.sp, modifier = Modifier.padding(top = 14.dp))
-                }
+                if (vm.maxConnections <= 1) item { Text("Your plan allows one connection, so you can't watch another channel while something records.", style = T.Small, modifier = Modifier.padding(top = 12.dp)) }
             }
         }
     }
@@ -95,47 +89,56 @@ fun RecordingsScreen(vm: AppViewModel) {
 @Composable
 fun SettingsScreen(vm: AppViewModel) {
     val all = vm.categoriesAll
+    LaunchedEffect(Unit) { if (!vm.updateChecked) vm.checkUpdate() }
     Column(Modifier.fillMaxSize()) {
         Header(vm)
-        Row(Modifier.fillMaxSize().padding(start = 40.dp, end = 40.dp, top = 26.dp), horizontalArrangement = Arrangement.spacedBy(34.dp)) {
-            LazyColumn(Modifier.width(380.dp), contentPadding = PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxSize().padding(start = H_PAD.dp, end = H_PAD.dp, top = 16.dp), horizontalArrangement = Arrangement.spacedBy(30.dp)) {
+            LazyColumn(Modifier.width(330.dp), contentPadding = PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 item { PageTitle("Settings", modifier = Modifier) }
-                item { Group("HOME") }
-                item { Pill(if (vm.showContinueRow) "Carry on watching: shown" else "Carry on watching: hidden", { vm.changeShowContinue(!vm.showContinueRow) }, vm = vm, selected = vm.showContinueRow) }
-                item { Pill("Switch profile", { vm.go(Screen.Profiles) }, vm = vm) }
-                item { Group("TIDY MY CHANNELS") }
+
+                item { Group("Software update") }
+                item {
+                    val u = vm.update
+                    Text(
+                        when {
+                            vm.updateProgress != null -> "Downloading… ${((vm.updateProgress ?: 0f) * 100).toInt()}%"
+                            u != null -> "Version 1.0.${u.build} is ready (you have 1.0.${vm.installedBuild})."
+                            vm.updateChecked -> "You're up to date (version 1.0.${vm.installedBuild})."
+                            else -> "Checking…"
+                        }, style = T.Meta,
+                    )
+                }
+                if (vm.updateProgress != null) item { ProgressBar(vm.updateProgress ?: 0f, Modifier.fillMaxWidth().height(4.dp)) }
+                item {
+                    if (vm.update != null) MenuRow(vm, "Update now", { vm.installUpdate() }, trailing = "1.0.${vm.update?.build}")
+                    else MenuRow(vm, "Check for updates", { vm.checkUpdate() })
+                }
+
+                item { Group("Home") }
+                item { MenuRow(vm, "Continue watching", { vm.changeShowContinue(!vm.showContinueRow) }, trailing = if (vm.showContinueRow) "Shown" else "Hidden") }
+                item { MenuRow(vm, "Switch profile", { vm.go(Screen.Profiles) }) }
+
+                item { Group("Channels") }
+                item { MenuRow(vm, "Irish & UK first", { vm.changeHomeFirst(!vm.homeFirst) }, trailing = if (vm.homeFirst) "On" else "Off") }
+                item { MenuRow(vm, "Show every group", { vm.showAllCategories() }) }
+                if (vm.deadChannels.isNotEmpty()) item { MenuRow(vm, "Bring back dead channels", { vm.restoreDead() }, trailing = "${vm.deadChannels.size}") }
                 item {
                     val shown = all.count { it.id !in vm.hiddenCategories }
-                    Text("$shown of ${all.size} groups showing · ${vm.channels.size} channels. Pick groups on the right to hide them. Channels that keep failing tuck themselves away.",
-                        color = P.Sub, fontFamily = P.Sans, fontSize = 12.sp, lineHeight = 17.sp)
+                    Text("$shown of ${all.size} groups showing. Pick groups on the right to hide them. Channels that keep failing tuck themselves away.", style = T.Small, modifier = Modifier.padding(top = 4.dp))
                 }
-                item { Pill(if (vm.homeFirst) "Irish & UK first: on" else "Irish & UK first: off", { vm.changeHomeFirst(!vm.homeFirst) }, vm = vm, selected = vm.homeFirst) }
-                item { Pill("Show every group", { vm.showAllCategories() }, vm = vm) }
-                if (vm.deadChannels.isNotEmpty()) item { Pill("Bring back ${vm.deadChannels.size} dead channels", { vm.restoreDead() }, vm = vm) }
-                item { Group("ACCOUNT") }
+
+                item { Group("Account") }
                 vm.userInfo?.let { u -> item {
-                    Text("${u.status} · ${u.maxConnections} connection${if (u.maxConnections == 1) "" else "s"}" +
-                        (u.expires?.let { " · renews ${SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(it * 1000))}" } ?: ""),
-                        color = P.Sub, fontFamily = P.Sans, fontSize = 13.sp)
+                    Text("${u.status}  ·  ${u.maxConnections} connection${if (u.maxConnections == 1) "" else "s"}" +
+                        (u.expires?.let { "  ·  renews ${SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(it * 1000))}" } ?: ""), style = T.Meta)
                 } }
-                item { Pill("Refresh channels", { vm.refresh() }, vm = vm) }
-                item { Pill("Sign out", { vm.signOut() }, vm = vm) }
+                item { MenuRow(vm, "Refresh channels", { vm.refresh() }) }
+                item { MenuRow(vm, "Sign out", { vm.signOut() }) }
             }
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = 40.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 items(all, key = { it.id }) { c ->
                     val on = c.id !in vm.hiddenCategories
-                    Tile({ vm.toggleCategory(c.id) }, Modifier.fillMaxWidth(), vm, RoundedCornerShape(12.dp), scaleBy = 1.01f, ring = false) { focused ->
-                        Row(
-                            Modifier.fillMaxWidth().then(if (focused) Modifier.glass(true, RoundedCornerShape(12.dp)) else Modifier).padding(horizontal = 14.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(c.name, color = if (on) P.Text else P.Faint, fontFamily = P.Sans, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            Box(Modifier.glass(on, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp)) {
-                                Text(if (on) "Showing" else "Hidden", color = if (on) P.Text else P.Faint, fontFamily = P.Sans, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                            }
-                        }
-                    }
+                    MenuRow(vm, c.name, { vm.toggleCategory(c.id) }, trailing = if (on) "Showing" else "Hidden")
                 }
             }
         }

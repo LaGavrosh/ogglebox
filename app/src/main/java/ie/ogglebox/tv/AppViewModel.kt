@@ -23,6 +23,8 @@ import ie.ogglebox.tv.data.Series
 import ie.ogglebox.tv.data.SeriesInfo
 import ie.ogglebox.tv.data.SeriesRule
 import ie.ogglebox.tv.data.Tidy
+import ie.ogglebox.tv.data.Update
+import ie.ogglebox.tv.data.Updater
 import ie.ogglebox.tv.data.UserInfo
 import ie.ogglebox.tv.data.Xtream
 import ie.ogglebox.tv.data.XtreamException
@@ -35,7 +37,7 @@ import java.io.File
 import java.io.IOException
 import java.util.UUID
 
-enum class Screen { Intro, Login, Profiles, Search, Home, Live, Films, Series, SeriesDetail, Player, Multiview, Recordings, Settings }
+enum class Screen { Intro, Login, Profiles, Search, Home, Live, Guide, Films, Series, SeriesDetail, Player, Multiview, Recordings, Settings }
 enum class Mood { Normal, Sleepy, SideEye }
 
 /** Anything the player can play. */
@@ -53,7 +55,10 @@ data class Playable(
 )
 
 /** What the big backdrop at the top of a screen is showing: whatever the remote is on. */
-data class Spotlight(val title: String, val meta: String, val image: String?, val progress: Float? = null)
+data class Spotlight(
+    val title: String, val meta: String, val image: String?, val progress: Float? = null,
+    val caption: String? = null, val description: String? = null, val wide: Boolean = false,
+)
 
 const val FAVOURITES_ID = "__fav"
 const val ALL_ID = "__all"
@@ -115,6 +120,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Home ----
     var spotlight by mutableStateOf<Spotlight?>(null)
     var options by mutableStateOf<Resume?>(null)
+    var homeSeries by mutableStateOf<List<Series>>(emptyList()); private set
+    var homeFilms by mutableStateOf<List<Movie>>(emptyList()); private set
+    var homeSeriesTitle by mutableStateOf("Series"); private set
+    var homeFilmsTitle by mutableStateOf("Films"); private set
+    var profileMenu by mutableStateOf(false)
+
+    // ---- Guide ----
+    var guideGroup by mutableStateOf<String?>(null)
+
+    // ---- Software update ----
+    var update by mutableStateOf<Update?>(null); private set
+    var updateProgress by mutableStateOf<Float?>(null); private set
+    var updateChecked by mutableStateOf(false); private set
+    val installedBuild: Int get() = Updater.installedBuild(getApplication<Application>())
 
     // ---- Mascot ----
     var lookAt by mutableStateOf<Offset?>(null)
@@ -125,6 +144,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     init {
         stack.add(Screen.Intro)
         if (account != null) refresh()
+        checkUpdate(announce = true)
     }
 
     // ---------------- Navigation ----------------
@@ -255,6 +275,43 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---------------- Home rows with artwork ----------------
+    fun loadHomeExtras() {
+        val acc = account ?: return
+        if (homeSeries.isNotEmpty() && homeFilms.isNotEmpty()) return
+        viewModelScope.launch {
+            runCatching {
+                if (seriesCategories.isEmpty()) seriesCategories = Tidy.sort(Xtream.seriesCategories(acc), homeFirst)
+                seriesCategories.firstOrNull()?.let { c -> homeSeriesTitle = c.name; homeSeries = (seriesLists[c.id] ?: Xtream.series(acc, c.id).also { seriesLists[c.id] = it }).take(30) }
+            }
+            runCatching {
+                if (vodCategories.isEmpty()) vodCategories = Tidy.sort(Xtream.vodCategories(acc), homeFirst)
+                vodCategories.firstOrNull()?.let { c -> homeFilmsTitle = c.name; homeFilms = (movies[c.id] ?: Xtream.movies(acc, c.id).also { movies[c.id] = it }).take(30) }
+            }
+        }
+    }
+
+    // ---------------- Software update ----------------
+    fun checkUpdate(announce: Boolean = false) {
+        viewModelScope.launch {
+            update = runCatching { Updater.check(getApplication<Application>()) }.getOrNull()
+            updateChecked = true
+            if (announce && update != null) toast = "A new version of OggleBox is ready. Open your profile menu to update."
+        }
+    }
+    fun installUpdate() {
+        val u = update ?: return
+        if (updateProgress != null) return
+        viewModelScope.launch {
+            try {
+                updateProgress = 0f
+                val f = Updater.download(getApplication<Application>(), u) { p -> updateProgress = p }
+                updateProgress = null
+                if (!Updater.install(getApplication<Application>(), f)) toast = "Allow OggleBox to install apps, then press Update again."
+            } catch (e: Exception) { updateProgress = null; toast = "Update didn't download: ${e.message}" }
+        }
+    }
+
     // ---------------- Tidy list ----------------
     val categoriesAll: List<Category> get() = Tidy.sort(allCategories, homeFirst)
     val categories: List<Category> get() = categoriesAll.filter { it.id !in hiddenCategories }
@@ -298,12 +355,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------------- Guide ----------------
-    fun loadEpg(c: Channel) {
+    private val epgLimit = mutableMapOf<Int, Int>()
+    fun loadEpg(c: Channel, limit: Int = 6) {
         val acc = account ?: return
         val now = System.currentTimeMillis()
-        if ((epgFetchedAt[c.streamId] ?: 0L) > now - 5 * 60_000) return
-        epgFetchedAt[c.streamId] = now
-        viewModelScope.launch { runCatching { Xtream.shortEpg(acc, c.streamId) }.onSuccess { epg[c.streamId] = it } }
+        if ((epgFetchedAt[c.streamId] ?: 0L) > now - 10 * 60_000 && (epgLimit[c.streamId] ?: 0) >= limit) return
+        epgFetchedAt[c.streamId] = now; epgLimit[c.streamId] = limit
+        viewModelScope.launch { runCatching { Xtream.shortEpg(acc, c.streamId, limit) }.onSuccess { epg[c.streamId] = it } }
     }
     fun nowNext(c: Channel?): Pair<Programme?, Programme?> {
         if (c == null) return null to null
@@ -367,9 +425,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     private fun tune(c: Channel) {
         playing = livePlayable(c)
+        loadEpg(c)
+    }
+    /** Only channels you actually stayed on for a minute count as "recent". */
+    fun markWatched(c: Channel) {
         recentChannels = (listOf(c.streamId) + recentChannels.filter { it != c.streamId }).take(20)
         prefs.recentChannels = recentChannels
-        loadEpg(c)
     }
     fun zap(step: Int) {
         val list = zapList.ifEmpty { channels }
@@ -469,6 +530,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         refreshRecordings()
         toast = "Recording “$title”" +
             if (maxConnections <= 1) ". Your plan allows 1 screen, so stay on this channel while it records." else ""
+    }
+
+    fun recordProgramme(c: Channel, p: Programme) {
+        val now = System.currentTimeMillis() / 1000
+        Scheduler.add(getApplication<Application>(), p.title, c.name, c.streamId, maxOf(now, p.start - 60), p.end + 120)
+        refreshRecordings()
+        toast = if (p.start > now) "“${p.title}” will record at ${java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(p.start * 1000))}" else "Recording “${p.title}”"
     }
 
     fun recordSeries(c: Channel, title: String) {

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,7 +41,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
@@ -49,7 +49,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
@@ -70,7 +69,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -79,7 +78,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import ie.ogglebox.tv.AppViewModel
 import ie.ogglebox.tv.Mood
 import ie.ogglebox.tv.R
@@ -92,56 +90,67 @@ import java.util.Locale
 import kotlin.math.hypot
 import kotlin.math.min
 
-/** OggleBox design tokens: deep dark, white glass, one red accent. */
+/** OggleBox design tokens. Sizes are tuned for a 1080p TV seen from the sofa. */
 object P {
-    val Bg = Color(0xFF0B0B0F)
-    val Text = Color(0xFFF7F7FA)
-    val Sub = Color(0xB3FFFFFF)
-    val Faint = Color(0x73FFFFFF)
-    val Glass = Color(0x17FFFFFF)
+    val Bg = Color(0xFF0A0A0D)
+    val Card = Color(0xFF16161C)
+    val CardHi = Color(0xFF1E1E26)
+    val Text = Color(0xFFF5F5F7)
+    val Sub = Color(0xB8FFFFFF)
+    val Faint = Color(0x8CFFFFFF)
+    val Glass = Color(0x14FFFFFF)
     val GlassHi = Color(0x2EFFFFFF)
-    val Edge = Color(0x24FFFFFF)
-    val EdgeHi = Color(0x8CFFFFFF)
+    val Edge = Color(0x12FFFFFF)
+    val EdgeHi = Color(0x80FFFFFF)
     val Red = Color(0xFFFF4B3E)
-    val Ink = Color(0xFF111111)
+    val Ink = Color(0xFF0A0A0D)
     val EyeWhite = Color(0xFFFFFDF6)
     val EyeShade = Color(0xFFE4DCCB)
 
     val Sans = FontFamily(
-        Font(R.font.jakarta_regular, FontWeight.Normal),
-        Font(R.font.jakarta_medium, FontWeight.Medium),
-        Font(R.font.jakarta_semibold, FontWeight.SemiBold),
-        Font(R.font.jakarta_bold, FontWeight.Bold),
-        Font(R.font.jakarta_extrabold, FontWeight.ExtraBold),
+        Font(R.font.inter_regular, FontWeight.Normal),
+        Font(R.font.inter_medium, FontWeight.Medium),
+        Font(R.font.inter_semibold, FontWeight.SemiBold),
+        Font(R.font.inter_bold, FontWeight.Bold),
+        Font(R.font.inter_extrabold, FontWeight.ExtraBold),
     )
     val Logo = FontFamily(Font(R.font.bricolage_extrabold, FontWeight.ExtraBold))
     val Soft = FontFamily(Font(R.font.outfit_medium, FontWeight.Medium))
 
-    /** Profile colours. */
     val Avatars = listOf(Color(0xFFFF4B3E), Color(0xFF3D7BFF), Color(0xFF1FBF8F), Color(0xFFFFB020), Color(0xFFB45CFF), Color(0xFFFF5FA8))
-    /** Calm fallback tones when a show has no artwork. */
-    private val tones = listOf(Color(0xFF2B2F3A), Color(0xFF2E2A3A), Color(0xFF233238), Color(0xFF3A2C2C), Color(0xFF2C3426))
+    private val tones = listOf(Color(0xFF23252E), Color(0xFF26222E), Color(0xFF1F2A2E), Color(0xFF2E2424), Color(0xFF242B22))
     fun tone(seed: String) = tones[(seed.hashCode() and 0x7fffffff) % tones.size]
 }
 
-fun Modifier.glass(focused: Boolean = false, shape: Shape = RoundedCornerShape(16.dp)): Modifier =
-    this.clip(shape)
-        .background(if (focused) P.GlassHi else P.Glass, shape)
-        .background(Brush.verticalGradient(0f to Color.White.copy(alpha = if (focused) 0.10f else 0.05f), 0.6f to Color.Transparent), shape)
-        .border(1.dp, if (focused) P.EdgeHi else P.Edge, shape)
+/** One type scale, used everywhere. */
+object T {
+    val Display = TextStyle(fontFamily = P.Sans, fontWeight = FontWeight.ExtraBold, fontSize = 30.sp, lineHeight = 33.sp, letterSpacing = (-0.8).sp, color = P.Text)
+    val Title = TextStyle(fontFamily = P.Sans, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, lineHeight = 26.sp, letterSpacing = (-0.5).sp, color = P.Text)
+    val Row = TextStyle(fontFamily = P.Sans, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = P.Text.copy(alpha = 0.92f))
+    val Item = TextStyle(fontFamily = P.Sans, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = P.Text)
+    val Meta = TextStyle(fontFamily = P.Sans, fontWeight = FontWeight.Medium, fontSize = 11.sp, color = P.Sub)
+    val Body = TextStyle(fontFamily = P.Sans, fontWeight = FontWeight.Normal, fontSize = 11.5.sp, lineHeight = 17.sp, color = P.Sub)
+    val Small = TextStyle(fontFamily = P.Sans, fontWeight = FontWeight.Normal, fontSize = 10.sp, color = P.Faint)
+    val Caption = TextStyle(fontFamily = P.Sans, fontWeight = FontWeight.SemiBold, fontSize = 10.sp, letterSpacing = 0.6.sp, color = P.Faint)
+}
+
+const val H_PAD = 48
+
+fun Modifier.glass(focused: Boolean = false, shape: Shape = RoundedCornerShape(12.dp)): Modifier =
+    this.clip(shape).background(if (focused) P.GlassHi else P.Glass, shape).border(1.dp, if (focused) P.EdgeHi else P.Edge, shape)
 
 /**
- * Everything you can land on with the remote. Focus = lift, a crisp white edge and a soft glow;
- * the mascot eyes look at it. Hold OK for [onLongClick].
+ * Everything you can land on with the remote: lifts a little and gets a crisp white edge (no glow).
+ * The mascot eyes look at it. Hold OK (about half a second) for [onLongClick].
  */
 @Composable
 fun Tile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     vm: AppViewModel? = null,
-    shape: Shape = RoundedCornerShape(14.dp),
+    shape: Shape = RoundedCornerShape(8.dp),
     focusRequester: FocusRequester? = null,
-    scaleBy: Float = 1.06f,
+    scaleBy: Float = 1.08f,
     ring: Boolean = true,
     onFocused: () -> Unit = {},
     onLongClick: (() -> Unit)? = null,
@@ -149,9 +158,9 @@ fun Tile(
 ) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
-    val scale by animateFloatAsState(if (focused) scaleBy else 1f, tween(160), label = "tile")
+    val scale by animateFloatAsState(if (focused) scaleBy else 1f, tween(140), label = "tile")
     var centre by remember { mutableStateOf(Offset.Zero) }
-    var downAt by remember { mutableStateOf(false) }
+    var down by remember { mutableStateOf(false) }
     var longFired by remember { mutableStateOf(false) }
     LaunchedEffect(focused) { if (focused) { onFocused(); vm?.lookAt = centre } }
     Box(
@@ -159,9 +168,8 @@ fun Tile(
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onGloballyPositioned { centre = it.boundsInRoot().center }
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .then(if (focused && ring) Modifier.shadow(22.dp, shape, ambientColor = Color.White, spotColor = Color.White) else Modifier)
+            .then(if (focused && ring) Modifier.shadow(10.dp, shape, ambientColor = Color.Black, spotColor = Color.Black) else Modifier)
             .clip(shape)
-            .then(if (focused && ring) Modifier.border(2.dp, Color.White.copy(alpha = 0.92f), shape) else Modifier)
             .then(
                 if (onLongClick == null) Modifier else Modifier.onPreviewKeyEvent { e ->
                     val k = e.key.nativeKeyCode
@@ -169,20 +177,24 @@ fun Tile(
                     when (e.type) {
                         KeyEventType.KeyDown -> {
                             val rep = e.nativeKeyEvent.repeatCount
-                            if (rep == 0) { downAt = true; longFired = false }
-                            if (rep >= 8 && !longFired) { longFired = true; onLongClick() }
+                            if (rep == 0) { down = true; longFired = false }
+                            // Android's own long-press moment: the first key repeat (about half a second).
+                            else if (!longFired && down) { longFired = true; onLongClick() }
                             true
                         }
-                        KeyEventType.KeyUp -> { if (downAt && !longFired) onClick(); downAt = false; true }
+                        KeyEventType.KeyUp -> { if (down && !longFired) onClick(); down = false; true }
                         else -> true
                     }
                 },
             )
             .clickable(interactionSource = source, indication = null, onClick = onClick),
-    ) { content(focused) }
+    ) {
+        content(focused)
+        if (focused && ring) Box(Modifier.matchParentSize().border(2.dp, Color.White, shape))
+    }
 }
 
-/** Rounded pill button: glass at rest, solid white when the remote is on it. */
+/** Rounded pill button: soft glass at rest, solid white when the remote is on it. */
 @Composable
 fun Pill(
     label: String,
@@ -193,98 +205,113 @@ fun Pill(
     focusRequester: FocusRequester? = null,
     selected: Boolean = false,
     small: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
 ) {
-    Tile(onClick, modifier, vm, CircleShape, focusRequester, scaleBy = 1.05f, ring = false) { focused ->
-        val solid = focused || primary
+    Tile(onClick, modifier, vm, CircleShape, focusRequester, scaleBy = 1.04f, ring = false, onLongClick = onLongClick) { focused ->
         Box(
             Modifier
-                .then(if (solid) Modifier.background(if (focused) Color.White else Color.White.copy(alpha = 0.9f), CircleShape) else Modifier.glass(selected, CircleShape))
-                .padding(horizontal = if (small) 14.dp else 20.dp, vertical = if (small) 7.dp else 10.dp),
+                .background(
+                    when { focused -> Color.White; primary -> Color.White.copy(alpha = 0.88f); selected -> P.GlassHi; else -> P.Glass },
+                    CircleShape,
+                )
+                .padding(horizontal = if (small) 11.dp else 16.dp, vertical = if (small) 5.dp else 8.dp),
         ) {
-            Text(label, color = if (solid) P.Ink else P.Text, fontFamily = P.Sans, fontWeight = FontWeight.SemiBold, fontSize = if (small) 12.sp else 14.sp)
+            Text(label, style = T.Item.copy(fontSize = if (small) 11.sp else 12.sp, color = if (focused || primary) P.Ink else P.Text))
         }
     }
 }
 
-/** Kept for older screens: same as Pill. */
 @Composable
 fun PopButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, vm: AppViewModel? = null, primary: Boolean = false, focusRequester: FocusRequester? = null) =
     Pill(label, onClick, modifier, vm, primary, focusRequester)
 
-/** Original artwork. If there's none, a calm tone with the title on it. */
+/** Original artwork; a calm tone with the title if there's none. */
 @Composable
-fun Art(url: String?, title: String, modifier: Modifier = Modifier, fit: ContentScale = ContentScale.Crop) {
+fun Art(url: String?, title: String, modifier: Modifier = Modifier, fit: ContentScale = ContentScale.Crop, align: Alignment = Alignment.Center) {
     Box(modifier.background(P.tone(title))) {
-        if (url != null) AsyncImage(model = url, contentDescription = null, contentScale = fit, modifier = Modifier.fillMaxSize())
-        else Text(title, color = P.Sub, fontFamily = P.Sans, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.align(Alignment.BottomStart).padding(10.dp))
+        if (url != null) AsyncImage(model = url, contentDescription = null, contentScale = fit, alignment = align, modifier = Modifier.fillMaxSize())
+        else Text(title, style = T.Item.copy(fontWeight = FontWeight.Bold), maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.align(Alignment.BottomStart).padding(9.dp))
     }
 }
 
-/** A soft, blurred wash of the current artwork behind the screen (a tiny image scaled up). */
+/** Big artwork behind the top of a page, faded into the background on the left and bottom. */
 @Composable
-fun Backdrop(url: String?, modifier: Modifier = Modifier) {
-    val ctx = LocalContext.current
+fun HeroArt(url: String?, wide: Boolean, modifier: Modifier = Modifier) {
     Box(modifier) {
         if (url != null) AsyncImage(
-            model = ImageRequest.Builder(ctx).data(url).size(36).crossfade(400).build(),
-            contentDescription = null, contentScale = ContentScale.Crop, filterQuality = FilterQuality.High,
-            modifier = Modifier.fillMaxSize().alpha(0.55f),
+            model = url, contentDescription = null, contentScale = ContentScale.Crop,
+            alignment = if (wide) Alignment.Center else Alignment.TopCenter,
+            modifier = Modifier.align(Alignment.TopEnd).width(620.dp).fillMaxHeight(),
         )
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to P.Bg, 0.55f to P.Bg.copy(alpha = 0.55f), 1f to P.Bg.copy(alpha = 0.2f))))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to P.Bg)))
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to P.Bg, 0.34f to P.Bg, 0.52f to P.Bg.copy(alpha = 0.75f), 0.75f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to P.Bg.copy(alpha = 0.55f), 0.22f to Color.Transparent, 0.6f to Color.Transparent, 1f to P.Bg)))
     }
 }
 
 @Composable
-fun ProgressBar(fraction: Float, modifier: Modifier = Modifier, color: Color = Color.White, track: Color = Color.White.copy(alpha = 0.22f)) {
+fun ProgressBar(fraction: Float, modifier: Modifier = Modifier, color: Color = P.Red, track: Color = Color.White.copy(alpha = 0.22f)) {
     Box(modifier.clip(CircleShape).background(track)) {
         Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).clip(CircleShape).background(color))
     }
 }
 
-/** A card with original artwork, a title underneath and an optional progress bar. */
+/** A landscape or poster card. No text on top unless there's no artwork; the hero shows the details. */
 @Composable
 fun ArtCard(
     vm: AppViewModel,
     title: String,
-    subtitle: String?,
+    label: String?,
     image: String?,
     progress: Float?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    width: Dp = 196.dp,
-    height: Dp = 110.dp,
+    width: Dp = 150.dp,
+    height: Dp = 84.dp,
     badge: String? = null,
-    fit: ContentScale = ContentScale.Crop,
     focusRequester: FocusRequester? = null,
     onFocused: () -> Unit = {},
     onLongClick: (() -> Unit)? = null,
 ) {
     Column(modifier.width(width)) {
         Tile(onClick, Modifier.width(width).height(height), vm, focusRequester = focusRequester, onFocused = onFocused, onLongClick = onLongClick) {
-            Art(image, title, Modifier.fillMaxSize(), fit)
-            if (badge != null) Text(
-                badge, color = Color.White, fontFamily = P.Sans, fontWeight = FontWeight.Bold, fontSize = 9.sp,
-                modifier = Modifier.padding(8.dp).glass(false, RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = 0.35f)).padding(horizontal = 6.dp, vertical = 2.dp),
-            )
-            if (progress != null) ProgressBar(progress, Modifier.align(Alignment.BottomCenter).padding(horizontal = 10.dp, vertical = 9.dp).fillMaxWidth().height(4.dp), color = P.Red)
+            Art(image, title, Modifier.fillMaxSize(), align = if (height > width) Alignment.Center else Alignment.TopCenter)
+            if (badge != null) Text(badge, style = T.Caption.copy(color = Color.White, fontSize = 9.sp),
+                modifier = Modifier.padding(6.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 2.dp))
+            if (progress != null) ProgressBar(progress, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp), track = Color.White.copy(alpha = 0.25f))
         }
-        Text(title, color = P.Text, fontFamily = P.Sans, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 9.dp))
-        if (subtitle != null) Text(subtitle, color = P.Faint, fontFamily = P.Sans, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (label != null) Text(label, style = T.Small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+    }
+}
+
+/** A live channel: the logo sits small and centred on a dark card, now-showing underneath. */
+@Composable
+fun ChannelCard(
+    vm: AppViewModel, name: String, logo: String?, now: String?, progress: Float?, onClick: () -> Unit,
+    modifier: Modifier = Modifier, width: Dp = 132.dp, focusRequester: FocusRequester? = null,
+    onFocused: () -> Unit = {}, onLongClick: (() -> Unit)? = null,
+) {
+    Column(modifier.width(width)) {
+        Tile(onClick, Modifier.width(width).height(width * 0.56f), vm, focusRequester = focusRequester, onFocused = onFocused, onLongClick = onLongClick) {
+            Box(Modifier.fillMaxSize().background(P.Card).border(1.dp, P.Edge, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+                if (logo != null) AsyncImage(model = logo, contentDescription = name, contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth(0.62f).fillMaxHeight(0.46f))
+                else Text(name, style = T.Item.copy(fontWeight = FontWeight.ExtraBold), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(8.dp))
+                if (progress != null) ProgressBar(progress, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp), track = Color.White.copy(alpha = 0.1f))
+            }
+        }
+        Text(now ?: name, style = T.Small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
     }
 }
 
 @Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier) {
-    Text(text, color = P.Text, fontFamily = P.Sans, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = modifier)
-}
+fun SectionTitle(text: String, modifier: Modifier = Modifier) { Text(text, style = T.Row, modifier = modifier) }
 
 @Composable
-fun Clock(modifier: Modifier = Modifier, size: Int = 16, color: Color = P.Text) {
+fun Clock(modifier: Modifier = Modifier, size: Int = 12, color: Color = P.Text.copy(alpha = 0.8f)) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(10_000) } }
-    Text(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(now)), modifier, color = color, fontFamily = P.Sans, fontWeight = FontWeight.SemiBold, fontSize = size.sp)
+    Text(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(now)), modifier, style = T.Item.copy(fontSize = size.sp, color = color))
 }
 
 fun hhmm(epochSec: Long): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(epochSec * 1000))
@@ -322,7 +349,6 @@ object Glasses {
     }
 }
 
-/** One cartoon eye: white, ink ring, shaded bottom, shiny pupil, expressive brow. */
 fun DrawScope.drawEye(
     c: Offset, r: Float, look: Offset, browColor: Color, browLift: Float = 0f, browTilt: Float = 0f,
     blink: Float = 1f, lid: Float = 0f, showBrow: Boolean = true,
@@ -330,18 +356,18 @@ fun DrawScope.drawEye(
     drawCircle(P.EyeWhite, r, c)
     drawCircle(P.EyeShade, r * 0.98f, c + Offset(0f, r * 0.18f), alpha = 0.6f)
     drawCircle(P.EyeWhite, r * 0.9f, c - Offset(0f, r * 0.08f))
-    drawCircle(P.Ink, r, c, style = Stroke(r * 0.1f))
+    drawCircle(Color(0xFF111111), r, c, style = Stroke(r * 0.1f))
     val pr = r * 0.46f
     val pc = c + Offset(look.x * r * 0.4f, look.y * r * 0.4f)
     scale(1f, blink, pivot = c) {
-        drawCircle(P.Ink, pr, pc)
+        drawCircle(Color(0xFF111111), pr, pc)
         drawCircle(P.EyeWhite, pr * 0.28f, pc + Offset(pr * 0.35f, -pr * 0.4f))
         drawCircle(P.EyeWhite, pr * 0.12f, pc + Offset(-pr * 0.05f, pr * 0.05f))
     }
     if (blink < 0.99f || lid > 0f) {
         val cover = maxOf(1f - blink, lid)
         drawArc(P.Bg, 180f, 180f, true, topLeft = c - Offset(r, r), size = Size(2 * r, (4 * r * cover).coerceAtMost(2 * r)))
-        drawCircle(P.Ink, r, c, style = Stroke(r * 0.1f))
+        drawCircle(Color(0xFF111111), r, c, style = Stroke(r * 0.1f))
     }
     if (showBrow) {
         rotate(browTilt, pivot = c) {
@@ -357,7 +383,7 @@ fun DrawScope.drawEye(
 
 /** The OggleBox eyes behind red glasses. They follow the remote, doze and side-eye. */
 @Composable
-fun EyesMark(vm: AppViewModel?, size: Dp = 40.dp, brows: Boolean = true) {
+fun EyesMark(vm: AppViewModel?, size: Dp = 32.dp, brows: Boolean = false) {
     var centre by remember { mutableStateOf(Offset.Zero) }
     val target = vm?.lookAt
     val look by animateOffsetAsState(
@@ -374,10 +400,10 @@ fun EyesMark(vm: AppViewModel?, size: Dp = 40.dp, brows: Boolean = true) {
         tween(350), label = "look",
     )
     val lid by animateFloatAsState(if (vm?.mood == Mood.Sleepy) 0.55f else 0f, tween(600), label = "lid")
-    Canvas(Modifier.width(size).height(size * 0.62f).onGloballyPositioned { centre = it.boundsInRoot().center }) {
+    Canvas(Modifier.width(size).height(size * 0.56f).onGloballyPositioned { centre = it.boundsInRoot().center }) {
         val gw = this.size.width
         val s = gw / Glasses.W
-        val gc = Offset(gw / 2, this.size.height * 0.58f)
+        val gc = Offset(gw / 2, this.size.height * 0.52f)
         Glasses.lensCentres.forEachIndexed { i, lc ->
             val c = gc + Offset((lc.x - Glasses.W / 2) * s, (lc.y - Glasses.H / 2) * s)
             drawEye(c, Glasses.LENS_R * s * 0.95f, look, Color.White, browLift = Glasses.LENS_R * s * 0.55f,
@@ -387,18 +413,17 @@ fun EyesMark(vm: AppViewModel?, size: Dp = 40.dp, brows: Boolean = true) {
     }
 }
 
-/** Header logo (interim, while new logo options are on the canvas). */
 @Composable
-fun Logo(vm: AppViewModel?, height: Dp = 22.dp) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+fun Logo(vm: AppViewModel?, height: Dp = 15.dp) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         EyesMark(vm, size = height * 2.1f)
-        Text("OggleBox", color = P.Text, fontFamily = P.Sans, fontWeight = FontWeight.ExtraBold, fontSize = (height.value * 0.95f).sp, letterSpacing = (-0.3).sp)
+        Text("OggleBox", style = TextStyle(fontFamily = P.Sans, fontWeight = FontWeight.ExtraBold, fontSize = (height.value * 0.95f).sp, letterSpacing = (-0.2).sp, color = P.Text))
     }
 }
 
-/** Loading: the eyes looking left and right, blinking now and then. Replaces "Tuning…". */
+/** Loading: the eyes glancing left and right, with the odd blink. */
 @Composable
-fun EyesLoader(size: Dp = 70.dp) {
+fun EyesLoader(size: Dp = 56.dp) {
     val t = rememberInfiniteTransition(label = "loader")
     val x by t.animateFloat(-0.8f, 0.8f, infiniteRepeatable(tween(700, easing = LinearEasing), RepeatMode.Reverse), label = "x")
     val blink by t.animateFloat(1f, 1f, infiniteRepeatable(keyframes { durationMillis = 2600; 1f at 2300; 0.1f at 2400; 1f at 2500 }), label = "b")
@@ -410,13 +435,12 @@ fun EyesLoader(size: Dp = 70.dp) {
     }
 }
 
-/** A profile picture: the OggleBox eyes on the person's colour. */
 @Composable
 fun Avatar(profile: Profile?, size: Dp, look: Offset = Offset(0.25f, 0.25f)) {
     val colour = P.Avatars[(profile?.colour ?: 0) % P.Avatars.size]
     Canvas(Modifier.size(size)) {
         drawCircle(colour)
-        drawCircle(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.Transparent)), radius = this.size.minDimension / 2)
+        drawCircle(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.18f), Color.Transparent)), radius = this.size.minDimension / 2)
         val r = this.size.minDimension * 0.17f
         val cy = this.size.height * 0.52f
         drawEye(Offset(this.size.width / 2 - r * 1.15f, cy), r, look, Color.White, showBrow = false)
@@ -424,40 +448,39 @@ fun Avatar(profile: Profile?, size: Dp, look: Offset = Offset(0.25f, 0.25f)) {
     }
 }
 
-/** Magnifying glass. */
 @Composable
-fun SearchIcon(color: Color, size: Dp = 16.dp) {
+fun SearchIcon(color: Color, size: Dp = 15.dp) {
     Canvas(Modifier.size(size)) {
         val s = this.size.minDimension
-        drawCircle(color, s * 0.32f, Offset(s * 0.42f, s * 0.42f), style = Stroke(s * 0.12f))
-        drawLine(color, Offset(s * 0.66f, s * 0.66f), Offset(s * 0.92f, s * 0.92f), strokeWidth = s * 0.13f, cap = StrokeCap.Round)
+        drawCircle(color, s * 0.31f, Offset(s * 0.43f, s * 0.43f), style = Stroke(s * 0.11f))
+        drawLine(color, Offset(s * 0.66f, s * 0.66f), Offset(s * 0.9f, s * 0.9f), strokeWidth = s * 0.11f, cap = StrokeCap.Round)
     }
 }
 
-/** Top bar: logo, a glass navigation pill, clock and who's watching. */
+/** Slim top bar: logo, sections (current one underlined in red), search, clock and profile. */
 @Composable
 fun Header(vm: AppViewModel, modifier: Modifier = Modifier) {
-    Row(
-        modifier.fillMaxWidth().padding(start = 40.dp, end = 40.dp, top = 20.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Logo(vm)
-        Row(Modifier.glass(false, CircleShape).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Tile({ vm.openSearch() }, vm = vm, shape = CircleShape, scaleBy = 1.05f, ring = false) { f ->
-                Box(Modifier.background(if (f) Color.White else Color.Transparent, CircleShape).padding(9.dp)) { SearchIcon(if (f) P.Ink else P.Text) }
-            }
+    Box(modifier.fillMaxWidth().height(52.dp).padding(horizontal = H_PAD.dp)) {
+        Box(Modifier.align(Alignment.CenterStart)) { Logo(vm) }
+        Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
             NavItem(vm, "Home", vm.screen == Screen.Home) { vm.go(Screen.Home) }
             NavItem(vm, "Live TV", vm.screen == Screen.Live) { vm.go(Screen.Live) }
+            NavItem(vm, "Guide", vm.screen == Screen.Guide) { vm.go(Screen.Guide) }
             NavItem(vm, "Series", vm.screen == Screen.Series || vm.screen == Screen.SeriesDetail) { vm.openSeriesList() }
             NavItem(vm, "Films", vm.screen == Screen.Films) { vm.openFilms() }
             NavItem(vm, "Recordings", vm.screen == Screen.Recordings) { vm.refreshRecordings(); vm.go(Screen.Recordings) }
-            NavItem(vm, "Multiview", vm.screen == Screen.Multiview) { vm.openMultiview() }
-            NavItem(vm, "Settings", vm.screen == Screen.Settings) { vm.go(Screen.Settings) }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Clock()
-            Tile({ vm.go(Screen.Profiles) }, vm = vm, shape = CircleShape, scaleBy = 1.1f) { Avatar(vm.profile, 30.dp) }
+        Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Tile({ vm.openSearch() }, vm = vm, shape = CircleShape, scaleBy = 1.05f, ring = false) { f ->
+                Box(Modifier.background(if (f) Color.White else Color.Transparent, CircleShape).padding(7.dp)) { SearchIcon(if (f) P.Ink else P.Text) }
+            }
+            Clock(Modifier.padding(horizontal = 4.dp))
+            Tile({ vm.profileMenu = true }, vm = vm, shape = CircleShape, scaleBy = 1.12f, ring = false) { f ->
+                Box(Modifier.border(2.dp, if (f) Color.White else Color.Transparent, CircleShape).padding(2.dp)) {
+                    Avatar(vm.profile, 24.dp)
+                    if (vm.update != null) Box(Modifier.align(Alignment.TopEnd).size(7.dp).background(P.Red, CircleShape))
+                }
+            }
         }
     }
 }
@@ -465,32 +488,46 @@ fun Header(vm: AppViewModel, modifier: Modifier = Modifier) {
 @Composable
 private fun NavItem(vm: AppViewModel, label: String, selected: Boolean, onClick: () -> Unit) {
     Tile(onClick, vm = vm, shape = CircleShape, scaleBy = 1.04f, ring = false) { focused ->
-        Text(
-            label, fontFamily = P.Sans, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
-            color = if (focused) P.Ink else if (selected) P.Text else P.Sub,
-            modifier = Modifier
-                .background(if (focused) Color.White else if (selected) P.GlassHi else Color.Transparent, CircleShape)
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                label,
+                style = T.Item.copy(fontWeight = if (selected || focused) FontWeight.SemiBold else FontWeight.Medium, color = when {
+                    focused -> P.Ink; selected -> P.Text; else -> P.Text.copy(alpha = 0.62f)
+                }),
+                modifier = Modifier.background(if (focused) Color.White else Color.Transparent, CircleShape).padding(horizontal = 11.dp, vertical = 6.dp),
+            )
+            Box(Modifier.offset(y = (-1).dp).width(14.dp).height(2.dp).background(if (selected && !focused) P.Red else Color.Transparent, CircleShape))
+        }
     }
 }
 
-/** A floating glass menu: hold OK on something to get one. */
+/** A floating menu. */
 @Composable
 fun OptionsSheet(vm: AppViewModel, title: String, subtitle: String?, items: List<Pair<String, () -> Unit>>, onDismiss: () -> Unit) {
     val first = remember { FocusRequester() }
     LaunchedEffect(title) { delay(60); runCatching { first.requestFocus() } }
     androidx.activity.compose.BackHandler { onDismiss() }
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
         Column(
-            Modifier.width(360.dp).glass(false, RoundedCornerShape(24.dp)).background(Color(0xCC16161C)).padding(22.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.width(300.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xF21A1A21)).border(1.dp, P.Edge, RoundedCornerShape(18.dp)).padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(title, color = P.Text, fontFamily = P.Sans, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (subtitle != null) Text(subtitle, color = P.Faint, fontFamily = P.Sans, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
+            Text(title, style = T.Title.copy(fontSize = 17.sp, lineHeight = 21.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, style = T.Meta, modifier = Modifier.padding(bottom = 6.dp))
             items.forEachIndexed { i, (label, action) ->
-                Pill(label, { action(); onDismiss() }, Modifier.fillMaxWidth(), vm, focusRequester = if (i == 0) first else null)
+                MenuRow(vm, label, { action(); onDismiss() }, if (i == 0) first else null)
             }
+        }
+    }
+}
+
+@Composable
+fun MenuRow(vm: AppViewModel, label: String, onClick: () -> Unit, focusRequester: FocusRequester? = null, trailing: String? = null) {
+    Tile(onClick, Modifier.fillMaxWidth(), vm, RoundedCornerShape(10.dp), focusRequester, scaleBy = 1.02f, ring = false) { f ->
+        Row(Modifier.fillMaxWidth().background(if (f) Color.White else Color.Transparent).padding(horizontal = 12.dp, vertical = 9.dp),
+            horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = T.Item.copy(fontSize = 13.sp, color = if (f) P.Ink else P.Text))
+            if (trailing != null) Text(trailing, style = T.Small.copy(color = if (f) P.Ink.copy(alpha = 0.6f) else P.Faint))
         }
     }
 }
