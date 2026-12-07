@@ -103,7 +103,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 Text("Hide the groups you never watch. Channels that keep failing get tucked away by themselves.", color = P.Muted, fontSize = 13.sp)
                 val shown = all.count { it.id !in vm.hiddenCategories }
                 Text("$shown of ${all.size} groups showing · ${vm.channels.size} channels", color = P.Paper, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                PopButton(if (vm.homeFirst) "Irish & UK first: on" else "Irish & UK first: off", { vm.setHomeFirst(!vm.homeFirst) }, vm = vm, primary = vm.homeFirst)
+                PopButton(if (vm.homeFirst) "Irish & UK first: on" else "Irish & UK first: off", { vm.changeHomeFirst(!vm.homeFirst) }, vm = vm, primary = vm.homeFirst)
                 PopButton("Show every group", { vm.showAllCategories() }, vm = vm)
                 val dead = vm.deadChannels.size
                 if (dead > 0) PopButton("Bring back $dead dead channels", { vm.restoreDead() }, vm = vm)

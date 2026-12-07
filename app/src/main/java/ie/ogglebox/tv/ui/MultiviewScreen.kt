@@ -98,7 +98,7 @@ fun MultiviewScreen(vm: AppViewModel) {
                         Modifier.padding(top = 10.dp), vm, primary = true, focusRequester = pick)
                     LazyColumn(contentPadding = PaddingValues(top = 12.dp, bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         items((vm.favouriteChannels + vm.recentChannelList + vm.channels).distinctBy { it.streamId }.take(300), key = { it.streamId }) { c ->
-                            Tile({ vm.setMultiview(idx, c); picking = null }, Modifier.fillMaxWidth(), vm, scaleBy = 1.02f) { focused ->
+                            Tile({ vm.swapMultiview(idx, c); picking = null }, Modifier.fillMaxWidth(), vm, scaleBy = 1.02f) { focused ->
                                 Text((if (c.streamId in vm.favourites) "★ " else "") + "${c.num}  ${c.name}", color = if (focused) P.Ink else P.Paper,
                                     fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.fillMaxWidth().background(if (focused) P.Yellow else Color.Transparent).padding(8.dp))

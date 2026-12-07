@@ -185,7 +185,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         hiddenCategories = if (id in hiddenCategories) hiddenCategories - id else hiddenCategories + id
         prefs.hiddenCategories = hiddenCategories
     }
-    fun setHomeFirst(v: Boolean) { homeFirst = v; prefs.homeFirst = v }
+    fun changeHomeFirst(v: Boolean) { homeFirst = v; prefs.homeFirst = v }
     fun restoreDead() { deadCounts = emptyMap(); prefs.deadCounts = deadCounts }
     fun showAllCategories() { hiddenCategories = emptySet(); prefs.hiddenCategories = hiddenCategories }
 
@@ -425,7 +425,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         multiview.addAll(picks)
         go(Screen.Multiview)
     }
-    fun setMultiview(index: Int, c: Channel) { if (index in multiview.indices) multiview[index] = c }
+    fun swapMultiview(index: Int, c: Channel) { if (index in multiview.indices) multiview[index] = c }
 
     private fun friendly(e: Throwable): String = when (e) {
         is XtreamException -> e.message ?: "Something went wrong."
