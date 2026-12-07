@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,7 +84,9 @@ import ie.ogglebox.tv.Mood
 import ie.ogglebox.tv.R
 import ie.ogglebox.tv.Screen
 import ie.ogglebox.tv.data.Profile
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -162,7 +165,9 @@ fun Tile(
     var centre by remember { mutableStateOf(Offset.Zero) }
     var down by remember { mutableStateOf(false) }
     var longFired by remember { mutableStateOf(false) }
-    LaunchedEffect(focused) { if (focused) { onFocused(); vm?.lookAt = centre } }
+    var holdJob by remember { mutableStateOf<Job?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(focused) { if (focused) { onFocused(); vm?.lookAt = centre } else { holdJob?.cancel(); down = false } }
     Box(
         modifier
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
@@ -173,16 +178,28 @@ fun Tile(
             .then(
                 if (onLongClick == null) Modifier else Modifier.onPreviewKeyEvent { e ->
                     val k = e.key.nativeKeyCode
-                    if (k != AKey.KEYCODE_DPAD_CENTER && k != AKey.KEYCODE_ENTER && k != AKey.KEYCODE_NUMPAD_ENTER) return@onPreviewKeyEvent false
+                    // The remote's menu button opens the options straight away: no timing needed.
+                    if (k == AKey.KEYCODE_MENU || k == AKey.KEYCODE_INFO) {
+                        if (e.type == KeyEventType.KeyUp) onLongClick()
+                        return@onPreviewKeyEvent true
+                    }
+                    if (k != AKey.KEYCODE_DPAD_CENTER && k != AKey.KEYCODE_ENTER && k != AKey.KEYCODE_NUMPAD_ENTER && k != AKey.KEYCODE_BUTTON_A) return@onPreviewKeyEvent false
                     when (e.type) {
                         KeyEventType.KeyDown -> {
-                            val rep = e.nativeKeyEvent.repeatCount
-                            if (rep == 0) { down = true; longFired = false }
-                            // Android's own long-press moment: the first key repeat (about half a second).
-                            else if (!longFired && down) { longFired = true; onLongClick() }
+                            // Our own stopwatch: the Shield remote doesn't send "still held" repeats for OK.
+                            if (!down) {
+                                down = true; longFired = false
+                                holdJob?.cancel()
+                                holdJob = scope.launch { delay(550); if (down && !longFired) { longFired = true; onLongClick() } }
+                            }
                             true
                         }
-                        KeyEventType.KeyUp -> { if (down && !longFired) onClick(); down = false; true }
+                        KeyEventType.KeyUp -> {
+                            holdJob?.cancel()
+                            if (down && !longFired) onClick()
+                            down = false; longFired = false
+                            true
+                        }
                         else -> true
                     }
                 },
