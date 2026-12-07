@@ -72,7 +72,7 @@ fun PageTitle(text: String, count: Int? = null, modifier: Modifier = Modifier.pa
 fun LiveScreen(vm: AppViewModel) {
     val cats = buildList {
         add(ALL_ID to "All channels")
-        if (vm.favourites.isNotEmpty()) add(FAVOURITES_ID to "Favourites")
+        if (vm.favourites.isNotEmpty()) add(FAVOURITES_ID to "My channels")
         vm.categories.forEach { add(it.id to it.name) }
     }
     val list = vm.channelsIn(vm.browseCategory)
@@ -104,7 +104,7 @@ fun LiveScreen(vm: AppViewModel) {
     vm.channel(options)?.let { c ->
         OptionsSheet(vm, c.name, "Channel ${c.num}", buildList<Pair<String, () -> Unit>> {
             add("Watch" to { vm.playChannel(c, list) })
-            add((if (c.streamId in vm.favourites) "Remove from favourites" else "Add to favourites") to { vm.toggleFavourite(c) })
+            add((if (c.streamId in vm.favourites) "Remove from My channels" else "Add to My channels") to { vm.toggleFavourite(c) })
             add("Record what's on" to { vm.recordNow(c) })
             add("Open in Multiview" to { vm.openMultiview(c) })
         }) { options = -1 }

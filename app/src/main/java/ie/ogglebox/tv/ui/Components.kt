@@ -522,8 +522,8 @@ fun OptionsSheet(vm: AppViewModel, title: String, subtitle: String?, items: List
 }
 
 @Composable
-fun MenuRow(vm: AppViewModel, label: String, onClick: () -> Unit, focusRequester: FocusRequester? = null, trailing: String? = null) {
-    Tile(onClick, Modifier.fillMaxWidth(), vm, RoundedCornerShape(10.dp), focusRequester, scaleBy = 1.02f, ring = false) { f ->
+fun MenuRow(vm: AppViewModel, label: String, onClick: () -> Unit, focusRequester: FocusRequester? = null, trailing: String? = null, onLongClick: (() -> Unit)? = null) {
+    Tile(onClick, Modifier.fillMaxWidth(), vm, RoundedCornerShape(10.dp), focusRequester, scaleBy = 1.02f, ring = false, onLongClick = onLongClick) { f ->
         Row(Modifier.fillMaxWidth().background(if (f) Color.White else Color.Transparent).padding(horizontal = 12.dp, vertical = 9.dp),
             horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(label, style = T.Item.copy(fontSize = 13.sp, color = if (f) P.Ink else P.Text))

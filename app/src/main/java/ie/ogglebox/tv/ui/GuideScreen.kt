@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -61,10 +62,11 @@ private const val WINDOW_MIN = 180
 @Composable
 fun GuideScreen(vm: AppViewModel) {
     val groups = buildList {
-        if (vm.favourites.isNotEmpty()) add(FAVOURITES_ID to "Favourites")
-        vm.categories.take(14).forEach { add(it.id to it.name) }
+        add(FAVOURITES_ID to "My channels")
+        vm.categories.forEach { add(it.id to it.name) }
         add(ALL_ID to "All")
     }
+    var picking by remember { mutableStateOf(false) }
     val group = vm.guideGroup?.takeIf { g -> groups.any { it.first == g } } ?: groups.firstOrNull()?.first ?: ALL_ID
     val channels = vm.channelsIn(group)
     var nowSec by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
@@ -98,8 +100,11 @@ fun GuideScreen(vm: AppViewModel) {
             }
         }
         // ---- group chips
-        LazyRow(Modifier.align(Alignment.TopEnd).padding(top = 64.dp, end = H_PAD.dp).width(340.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), reverseLayout = false) {
-            items(groups, key = { it.first }) { (id, name) -> Pill(name, { vm.guideGroup = id }, vm = vm, selected = id == group, small = true) }
+        Row(Modifier.align(Alignment.TopEnd).padding(top = 64.dp, end = H_PAD.dp).width(330.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Pill("Find & add", { picking = true }, vm = vm, small = true)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(groups, key = { it.first }) { (id, name) -> Pill(name, { vm.guideGroup = id }, vm = vm, selected = id == group, small = true) }
+            }
         }
 
         // ---- grid
@@ -131,7 +136,14 @@ fun GuideScreen(vm: AppViewModel) {
                 }
             }
         }
-        if (channels.isEmpty()) Box(Modifier.align(Alignment.Center)) { EyesLoader(70.dp) }
+        if (channels.isEmpty()) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (group == FAVOURITES_ID && vm.categories.isNotEmpty()) {
+                Text("Make your own guide", style = T.Title)
+                Text("Add just the channels you actually watch.", style = T.Meta, modifier = Modifier.padding(top = 6.dp))
+                Pill("Find & add channels", { picking = true }, Modifier.padding(top = 14.dp), vm, primary = true, focusRequester = first)
+            } else EyesLoader(56.dp)
+        }
+        if (picking) ChannelPicker(vm) { picking = false }
 
         menu?.let { (c, p) ->
             val live = p == null || (p.start <= nowSec && p.end > nowSec)
@@ -139,7 +151,7 @@ fun GuideScreen(vm: AppViewModel) {
                 if (live) add("Watch now" to { vm.playChannel(c, channels) })
                 if (p != null && p.end > nowSec) add((if (live) "Record this" else "Record") to { vm.recordProgramme(c, p) })
                 if (p != null) add("Record the series" to { vm.recordSeries(c, p.title) })
-                add((if (c.streamId in vm.favourites) "Remove from favourites" else "Add to favourites") to { vm.toggleFavourite(c) })
+                add((if (c.streamId in vm.favourites) "Remove from My channels" else "Add to My channels") to { vm.toggleFavourite(c) })
             }) { menu = null }
         }
     }
@@ -194,6 +206,60 @@ private fun GuideRow(
                         Text(p.title, style = T.Item.copy(fontWeight = if (live || f) FontWeight.SemiBold else FontWeight.Medium, color = if (f) P.Ink else if (live) P.Text else P.Sub),
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (live && !f) ProgressBar(p.progress(nowSec), Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.dp), track = Color.Transparent)
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+/** Search every channel and tick the ones you want in My channels. */
+@Composable
+fun ChannelPicker(vm: AppViewModel, onClose: () -> Unit) {
+    var q by remember { mutableStateOf("") }
+    val field = remember { FocusRequester() }
+    LaunchedEffect(Unit) { delay(80); runCatching { field.requestFocus() } }
+    androidx.activity.compose.BackHandler { onClose() }
+    val all = vm.channels
+    val shown = remember(q, all, vm.favourites) {
+        val words = q.trim().lowercase().split(' ').filter { it.isNotBlank() }
+        val match = if (words.isEmpty()) all else all.filter { c -> val n = c.name.lowercase(); words.all { n.contains(it) } }
+        (match.filter { it.streamId in vm.favourites } + match.filter { it.streamId !in vm.favourites }).take(400)
+    }
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f))) {
+        Column(
+            Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(400.dp).padding(14.dp)
+                .clip(RoundedCornerShape(18.dp)).background(Color(0xF71A1A21)).border(1.dp, P.Edge, RoundedCornerShape(18.dp)).padding(16.dp),
+        ) {
+            Text("My channels", style = T.Title.copy(fontSize = 17.sp))
+            Text("${vm.favourites.size} picked  ·  OK adds or removes a channel", style = T.Small, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp))
+            androidx.compose.material3.OutlinedTextField(
+                q, { q = it }, singleLine = true, textStyle = T.Item.copy(fontSize = 14.sp),
+                placeholder = { Text("Search channels", style = T.Meta) }, leadingIcon = { SearchIcon(P.Sub) },
+                shape = RoundedCornerShape(50),
+                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = P.Text, unfocusedTextColor = P.Text, focusedBorderColor = Color.White,
+                    unfocusedBorderColor = Color.White.copy(alpha = 0.15f), cursorColor = Color.White,
+                    focusedContainerColor = P.Glass, unfocusedContainerColor = P.Glass,
+                ),
+                modifier = Modifier.fillMaxWidth().focusRequester(field),
+            )
+            LazyColumn(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                items(shown, key = { it.streamId }) { c ->
+                    val on = c.streamId in vm.favourites
+                    Tile({ vm.toggleFavourite(c) }, Modifier.fillMaxWidth(), vm, RoundedCornerShape(10.dp), scaleBy = 1.02f, ring = false) { f ->
+                        Row(Modifier.fillMaxWidth().background(if (f) Color.White else Color.Transparent).padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Box(Modifier.size(40.dp, 24.dp).clip(RoundedCornerShape(5.dp)).background(P.Card), contentAlignment = Alignment.Center) {
+                                if (c.icon != null) AsyncImage(model = c.icon, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(2.dp))
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(c.name, style = T.Item.copy(color = if (f) P.Ink else P.Text), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(vm.categoryName(c.categoryId), style = T.Small.copy(color = if (f) P.Ink.copy(alpha = 0.55f) else P.Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Text(if (on) "✓" else "+", style = T.Title.copy(fontSize = 16.sp, color = if (f) P.Ink else if (on) P.Red else P.Faint))
+                        }
                     }
                 }
             }

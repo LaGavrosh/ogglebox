@@ -141,6 +141,14 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("tidyApplied", false)
         set(v) = sp.edit().putBoolean("tidyApplied", v).apply()
 
+    /** Your own names for channel groups (group id -> name). */
+    var groupNames: Map<String, String>
+        get() = try {
+            val o = JSONObject(sp.getString("groupNames", "{}")!!)
+            o.keys().asSequence().associateWith { o.optString(it) }
+        } catch (e: Exception) { emptyMap() }
+        set(v) = sp.edit().putString("groupNames", JSONObject(v as Map<*, *>).toString()).apply()
+
     var homeFirst: Boolean
         get() = sp.getBoolean("homeFirst", true)
         set(v) = sp.edit().putBoolean("homeFirst", v).apply()

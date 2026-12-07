@@ -14,6 +14,7 @@ import ie.ogglebox.tv.data.Category
 import ie.ogglebox.tv.data.Channel
 import ie.ogglebox.tv.data.Episode
 import ie.ogglebox.tv.data.Movie
+import ie.ogglebox.tv.data.Names
 import ie.ogglebox.tv.data.Prefs
 import ie.ogglebox.tv.data.Profile
 import ie.ogglebox.tv.data.Programme
@@ -264,11 +265,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun loadLive(acc: Account) = coroutineScope {
         val cats = async { Xtream.liveCategories(acc) }
         val streams = async { Xtream.liveStreams(acc) }
-        val list = streams.await()
+        val list = streams.await().map { it.copy(name = Names.channel(it.name)) }
         allChannels = list
         byCategory = list.groupBy { it.categoryId }
         byId = list.associateBy { it.streamId }
-        allCategories = cats.await().filter { byCategory[it.id].orEmpty().isNotEmpty() }
+        rawCategories = cats.await().filter { byCategory[it.id].orEmpty().isNotEmpty() }
+        applyGroupNames()
         if (!prefs.tidyApplied) {
             hiddenCategories = Tidy.suggestedHidden(allCategories); prefs.hiddenCategories = hiddenCategories
             prefs.tidyApplied = true
@@ -281,11 +283,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (homeSeries.isNotEmpty() && homeFilms.isNotEmpty()) return
         viewModelScope.launch {
             runCatching {
-                if (seriesCategories.isEmpty()) seriesCategories = Tidy.sort(Xtream.seriesCategories(acc), homeFirst)
+                if (seriesCategories.isEmpty()) seriesCategories = Tidy.sort(Xtream.seriesCategories(acc).map { it.copy(name = Names.group(it.name)) }, homeFirst)
                 seriesCategories.firstOrNull()?.let { c -> homeSeriesTitle = c.name; homeSeries = (seriesLists[c.id] ?: Xtream.series(acc, c.id).also { seriesLists[c.id] = it }).take(30) }
             }
             runCatching {
-                if (vodCategories.isEmpty()) vodCategories = Tidy.sort(Xtream.vodCategories(acc), homeFirst)
+                if (vodCategories.isEmpty()) vodCategories = Tidy.sort(Xtream.vodCategories(acc).map { it.copy(name = Names.group(it.name)) }, homeFirst)
                 vodCategories.firstOrNull()?.let { c -> homeFilmsTitle = c.name; homeFilms = (movies[c.id] ?: Xtream.movies(acc, c.id).also { movies[c.id] = it }).take(30) }
             }
         }
@@ -313,6 +315,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------------- Tidy list ----------------
+    private var rawCategories: List<Category> = emptyList()
+    var groupNames by mutableStateOf(prefs.groupNames); private set
+    private fun applyGroupNames() {
+        allCategories = rawCategories.map { c -> c.copy(name = groupNames[c.id] ?: Names.group(c.name)) }
+    }
+    fun renameGroup(id: String, name: String) {
+        val clean = name.trim()
+        groupNames = if (clean.isBlank()) groupNames - id else groupNames + (id to clean.take(30))
+        prefs.groupNames = groupNames
+        applyGroupNames()
+    }
+    /** Hide every group that isn't Irish or UK in one go. */
+    fun onlyIrishAndUk() {
+        hiddenCategories = allCategories.filter { Tidy.rank(it.name) == 2 }.map { it.id }.toSet()
+        prefs.hiddenCategories = hiddenCategories
+        toast = "Showing Irish and UK groups only. Switch any others back on below."
+    }
     val categoriesAll: List<Category> get() = Tidy.sort(allCategories, homeFirst)
     val categories: List<Category> get() = categoriesAll.filter { it.id !in hiddenCategories }
     private fun isDead(c: Channel) = (deadCounts[c.streamId] ?: 0) >= Tidy.DEAD_AFTER
@@ -341,7 +360,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun categoryName(id: String?): String = when (id) {
         null -> ""
-        FAVOURITES_ID -> "Favourites"
+        FAVOURITES_ID -> "My channels"
         ALL_ID -> "All channels"
         else -> allCategories.firstOrNull { it.id == id }?.name ?: ""
     }
@@ -377,7 +396,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val acc = account ?: return
         if (vodCategories.isEmpty()) viewModelScope.launch {
             runCatching { Xtream.vodCategories(acc) }.onSuccess { list ->
-                vodCategories = Tidy.sort(list, homeFirst)
+                vodCategories = Tidy.sort(list.map { it.copy(name = Names.group(it.name)) }, homeFirst)
                 if (filmCategory == null) vodCategories.firstOrNull()?.let { selectFilmCategory(it.id) }
             }.onFailure { error = friendly(it) }
         }
@@ -392,7 +411,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val acc = account ?: return
         if (seriesCategories.isEmpty()) viewModelScope.launch {
             runCatching { Xtream.seriesCategories(acc) }.onSuccess { list ->
-                seriesCategories = Tidy.sort(list, homeFirst)
+                seriesCategories = Tidy.sort(list.map { it.copy(name = Names.group(it.name)) }, homeFirst)
                 if (seriesCategory == null) seriesCategories.firstOrNull()?.let { selectSeriesCategory(it.id) }
             }.onFailure { error = friendly(it) }
         }

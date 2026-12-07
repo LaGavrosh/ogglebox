@@ -92,7 +92,7 @@ fun HomeScreen(vm: AppViewModel) {
                     }
                 }
             }
-            if (favs.isNotEmpty()) { val f = fr(); item(key = "favs") { ChannelShelf(vm, "Your channels", favs, f) } }
+            if (favs.isNotEmpty()) { val f = fr(); item(key = "favs") { ChannelShelf(vm, "My channels", favs, f) } }
             if (vm.homeSeries.isNotEmpty()) {
                 val f = fr()
                 item(key = "series") {

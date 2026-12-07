@@ -17,8 +17,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -27,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ie.ogglebox.tv.AppViewModel
 import ie.ogglebox.tv.Screen
+import ie.ogglebox.tv.data.Category
 import ie.ogglebox.tv.rec.Storage
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -89,7 +97,9 @@ fun RecordingsScreen(vm: AppViewModel) {
 @Composable
 fun SettingsScreen(vm: AppViewModel) {
     val all = vm.categoriesAll
+    var renaming by remember { mutableStateOf<Category?>(null) }
     LaunchedEffect(Unit) { if (!vm.updateChecked) vm.checkUpdate() }
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         Header(vm)
         Row(Modifier.fillMaxSize().padding(start = H_PAD.dp, end = H_PAD.dp, top = 16.dp), horizontalArrangement = Arrangement.spacedBy(30.dp)) {
@@ -119,12 +129,13 @@ fun SettingsScreen(vm: AppViewModel) {
                 item { MenuRow(vm, "Switch profile", { vm.go(Screen.Profiles) }) }
 
                 item { Group("Channels") }
+                item { MenuRow(vm, "Only show Irish & UK", { vm.onlyIrishAndUk() }) }
                 item { MenuRow(vm, "Irish & UK first", { vm.changeHomeFirst(!vm.homeFirst) }, trailing = if (vm.homeFirst) "On" else "Off") }
                 item { MenuRow(vm, "Show every group", { vm.showAllCategories() }) }
                 if (vm.deadChannels.isNotEmpty()) item { MenuRow(vm, "Bring back dead channels", { vm.restoreDead() }, trailing = "${vm.deadChannels.size}") }
                 item {
                     val shown = all.count { it.id !in vm.hiddenCategories }
-                    Text("$shown of ${all.size} groups showing. Pick groups on the right to hide them. Channels that keep failing tuck themselves away.", style = T.Small, modifier = Modifier.padding(top = 4.dp))
+                    Text("$shown of ${all.size} groups showing. On the right, OK shows or hides a group and holding OK renames it. Channels that keep failing tuck themselves away.", style = T.Small, modifier = Modifier.padding(top = 4.dp))
                 }
 
                 item { Group("Account") }
@@ -138,9 +149,38 @@ fun SettingsScreen(vm: AppViewModel) {
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = 40.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 items(all, key = { it.id }) { c ->
                     val on = c.id !in vm.hiddenCategories
-                    MenuRow(vm, c.name, { vm.toggleCategory(c.id) }, trailing = if (on) "Showing" else "Hidden")
+                    MenuRow(vm, c.name, { vm.toggleCategory(c.id) }, trailing = if (on) "Showing" else "Hidden", onLongClick = { renaming = c })
                 }
             }
+        }
+    }
+    }
+    renaming?.let { c -> RenameSheet(vm, "Rename group", c.name) { name -> vm.renameGroup(c.id, name); renaming = null } }
+    }
+}
+
+@Composable
+fun RenameSheet(vm: AppViewModel, title: String, initial: String, onSave: (String) -> Unit) {
+    var name by remember { mutableStateOf(initial) }
+    val f = remember { FocusRequester() }
+    LaunchedEffect(Unit) { delay(80); runCatching { f.requestFocus() } }
+    androidx.activity.compose.BackHandler { onSave(initial) }
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+        Column(Modifier.width(320.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xF21A1A21)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(title, style = T.Title.copy(fontSize = 17.sp))
+            Text("Leave it empty to go back to the tidied-up name.", style = T.Small)
+            androidx.compose.material3.OutlinedTextField(
+                name, { name = it.take(30) }, singleLine = true, textStyle = T.Item.copy(fontSize = 14.sp), shape = RoundedCornerShape(10.dp),
+                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = P.Text, unfocusedTextColor = P.Text, focusedBorderColor = Color.White,
+                    unfocusedBorderColor = Color.White.copy(alpha = 0.15f), cursorColor = Color.White,
+                    focusedContainerColor = P.Glass, unfocusedContainerColor = P.Glass,
+                ),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { onSave(name) }),
+                modifier = Modifier.fillMaxWidth().focusRequester(f),
+            )
+            Pill("Save", { onSave(name) }, vm = vm, primary = true)
         }
     }
 }
