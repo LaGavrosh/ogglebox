@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.OggleBox" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ogg_bg</item>
+        <item name="android:statusBarColor">@color/ogg_bg</item>
+        <item name="android:navigationBarColor">@color/ogg_bg</item>
+    </style>
+    <color name="ogg_bg">#151515</color>
+</resources>

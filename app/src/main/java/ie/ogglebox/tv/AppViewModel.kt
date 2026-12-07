@@ -1,0 +1,437 @@
+package ie.ogglebox.tv
+
+import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import ie.ogglebox.tv.data.Account
+import ie.ogglebox.tv.data.Category
+import ie.ogglebox.tv.data.Channel
+import ie.ogglebox.tv.data.Episode
+import ie.ogglebox.tv.data.Movie
+import ie.ogglebox.tv.data.Prefs
+import ie.ogglebox.tv.data.Programme
+import ie.ogglebox.tv.data.Recording
+import ie.ogglebox.tv.data.Resume
+import ie.ogglebox.tv.data.Series
+import ie.ogglebox.tv.data.SeriesInfo
+import ie.ogglebox.tv.data.SeriesRule
+import ie.ogglebox.tv.data.Tidy
+import ie.ogglebox.tv.data.UserInfo
+import ie.ogglebox.tv.data.Xtream
+import ie.ogglebox.tv.data.XtreamException
+import ie.ogglebox.tv.rec.Scheduler
+import ie.ogglebox.tv.rec.SeriesWorker
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import java.io.File
+import java.io.IOException
+import java.util.UUID
+
+enum class Screen { Intro, Login, Home, Live, Films, Series, SeriesDetail, Player, Multiview, Recordings, Settings }
+enum class Mood { Normal, Sleepy, SideEye }
+
+/** Anything the player can play. */
+data class Playable(
+    val key: String,
+    val kind: String, // "live" | "movie" | "episode" | "recording"
+    val title: String,
+    val subtitle: String,
+    val image: String?,
+    val url: String,
+    val ref: String,
+    val startMs: Long = 0,
+    val channel: Channel? = null,
+    val next: Playable? = null,
+)
+
+const val FAVOURITES_ID = "__fav"
+const val ALL_ID = "__all"
+
+class AppViewModel(app: Application) : AndroidViewModel(app) {
+    val prefs = Prefs(app)
+
+    var account by mutableStateOf(prefs.account); private set
+    private val stack = mutableStateListOf<Screen>()
+    val screen: Screen get() = stack.lastOrNull() ?: Screen.Home
+    var loading by mutableStateOf(false); private set
+    var error by mutableStateOf<String?>(null)
+    var userInfo by mutableStateOf<UserInfo?>(null); private set
+    val maxConnections: Int get() = userInfo?.maxConnections ?: prefs.maxConnections
+
+    // ---- Live ----
+    private var allCategories by mutableStateOf<List<Category>>(emptyList())
+    private var allChannels by mutableStateOf<List<Channel>>(emptyList())
+    private var byCategory: Map<String?, List<Channel>> = emptyMap()
+    private var byId: Map<Int, Channel> = emptyMap()
+    var hiddenCategories by mutableStateOf(prefs.hiddenCategories); private set
+    var homeFirst by mutableStateOf(prefs.homeFirst); private set
+    var deadCounts by mutableStateOf(prefs.deadCounts); private set
+    var favourites by mutableStateOf(prefs.favourites); private set
+    var recentChannels by mutableStateOf(prefs.recentChannels); private set
+    val epg = mutableStateMapOf<Int, List<Programme>>()
+    private val epgFetchedAt = mutableMapOf<Int, Long>()
+    var browseCategory by mutableStateOf(ALL_ID)
+
+    // ---- Films & series ----
+    var vodCategories by mutableStateOf<List<Category>>(emptyList()); private set
+    var seriesCategories by mutableStateOf<List<Category>>(emptyList()); private set
+    val movies = mutableStateMapOf<String, List<Movie>>()
+    val seriesLists = mutableStateMapOf<String, List<Series>>()
+    var filmCategory by mutableStateOf<String?>(null)
+    var seriesCategory by mutableStateOf<String?>(null)
+    var seriesInfo by mutableStateOf<SeriesInfo?>(null); private set
+
+    // ---- Watching ----
+    var resumes by mutableStateOf(prefs.resumes); private set
+    var recordings by mutableStateOf(prefs.recordings); private set
+    var rules by mutableStateOf(prefs.seriesRules); private set
+    var playing by mutableStateOf<Playable?>(null); private set
+    var zapList by mutableStateOf<List<Channel>>(emptyList()); private set
+    var multiview = mutableStateListOf<Channel>()
+
+    // ---- Mascot ----
+    var lookAt by mutableStateOf<Offset?>(null)
+    var mood by mutableStateOf(Mood.Normal)
+
+    var toast by mutableStateOf<String?>(null)
+
+    init {
+        stack.add(Screen.Intro)
+        if (account != null) refresh()
+    }
+
+    // ---------------- Navigation ----------------
+    fun go(s: Screen) {
+        if (s == Screen.Home) { stack.clear(); stack.add(Screen.Home); return }
+        if (screen == s) return
+        if (screen == Screen.Player && s != Screen.Player) stack.removeAt(stack.lastIndex)
+        stack.add(s)
+    }
+    fun back(): Boolean {
+        if (stack.size <= 1) return false
+        stack.removeAt(stack.lastIndex); return true
+    }
+    fun introDone() {
+        stack.clear(); stack.add(if (account == null) Screen.Login else Screen.Home)
+    }
+
+    // ---------------- Account ----------------
+    fun login(serverIn: String, username: String, password: String) {
+        var server = serverIn.trim()
+        if (server.isBlank() || username.isBlank() || password.isBlank()) { error = "Fill in all three boxes."; return }
+        if (!server.startsWith("http://") && !server.startsWith("https://")) server = "http://$server"
+        val acc = Account(server, username.trim(), password)
+        viewModelScope.launch {
+            loading = true; error = null
+            try {
+                val info = Xtream.login(acc)
+                if (!info.active) throw XtreamException("This account is ${info.status.lowercase()}.")
+                userInfo = info; prefs.maxConnections = info.maxConnections
+                prefs.account = acc; account = acc
+                loadLive(acc)
+                stack.clear(); stack.add(Screen.Home)
+            } catch (e: Exception) { error = friendly(e) } finally { loading = false }
+        }
+    }
+
+    fun refresh() {
+        val acc = account ?: return
+        viewModelScope.launch {
+            loading = true; error = null
+            try {
+                runCatching { Xtream.login(acc) }.getOrNull()?.let { userInfo = it; prefs.maxConnections = it.maxConnections }
+                loadLive(acc)
+            } catch (e: Exception) { error = friendly(e) } finally { loading = false }
+        }
+    }
+
+    fun signOut() {
+        prefs.account = null; account = null
+        allChannels = emptyList(); allCategories = emptyList(); byCategory = emptyMap(); byId = emptyMap()
+        movies.clear(); seriesLists.clear(); vodCategories = emptyList(); seriesCategories = emptyList()
+        epg.clear(); epgFetchedAt.clear()
+        stack.clear(); stack.add(Screen.Login)
+    }
+
+    private suspend fun loadLive(acc: Account) = coroutineScope {
+        val cats = async { Xtream.liveCategories(acc) }
+        val streams = async { Xtream.liveStreams(acc) }
+        val list = streams.await()
+        allChannels = list
+        byCategory = list.groupBy { it.categoryId }
+        byId = list.associateBy { it.streamId }
+        allCategories = cats.await().filter { byCategory[it.id].orEmpty().isNotEmpty() }
+        if (!prefs.tidyApplied) {
+            hiddenCategories = Tidy.suggestedHidden(allCategories); prefs.hiddenCategories = hiddenCategories
+            prefs.tidyApplied = true
+        }
+    }
+
+    // ---------------- Tidy list ----------------
+    val categoriesAll: List<Category> get() = Tidy.sort(allCategories, homeFirst)
+    val categories: List<Category> get() = categoriesAll.filter { it.id !in hiddenCategories }
+    private fun isDead(c: Channel) = (deadCounts[c.streamId] ?: 0) >= Tidy.DEAD_AFTER
+    val deadChannels: List<Channel> get() = allChannels.filter(::isDead)
+    val channels: List<Channel> get() = categories.flatMap { byCategory[it.id].orEmpty() }.filterNot(::isDead)
+
+    fun toggleCategory(id: String) {
+        hiddenCategories = if (id in hiddenCategories) hiddenCategories - id else hiddenCategories + id
+        prefs.hiddenCategories = hiddenCategories
+    }
+    fun setHomeFirst(v: Boolean) { homeFirst = v; prefs.homeFirst = v }
+    fun restoreDead() { deadCounts = emptyMap(); prefs.deadCounts = deadCounts }
+    fun showAllCategories() { hiddenCategories = emptySet(); prefs.hiddenCategories = hiddenCategories }
+
+    fun channelFailed(c: Channel) {
+        deadCounts = deadCounts + (c.streamId to ((deadCounts[c.streamId] ?: 0) + 1)); prefs.deadCounts = deadCounts
+    }
+    fun channelWorked(c: Channel) {
+        if (deadCounts.containsKey(c.streamId)) { deadCounts = deadCounts - c.streamId; prefs.deadCounts = deadCounts }
+    }
+
+    fun channelsIn(categoryId: String): List<Channel> = when (categoryId) {
+        ALL_ID -> channels
+        FAVOURITES_ID -> favouriteChannels
+        else -> byCategory[categoryId].orEmpty().filterNot(::isDead)
+    }
+    fun categoryName(id: String?): String = when (id) {
+        null -> ""
+        FAVOURITES_ID -> "Favourites"
+        ALL_ID -> "All channels"
+        else -> allCategories.firstOrNull { it.id == id }?.name ?: ""
+    }
+    fun channel(id: Int): Channel? = byId[id]
+    val favouriteChannels: List<Channel> get() = favourites.mapNotNull { byId[it] }.sortedBy { it.num }
+    val recentChannelList: List<Channel> get() = recentChannels.mapNotNull { byId[it] }
+
+    fun toggleFavourite(c: Channel) {
+        favourites = if (c.streamId in favourites) favourites - c.streamId else favourites + c.streamId
+        prefs.favourites = favourites
+    }
+
+    // ---------------- Guide ----------------
+    fun loadEpg(c: Channel) {
+        val acc = account ?: return
+        val now = System.currentTimeMillis()
+        if ((epgFetchedAt[c.streamId] ?: 0L) > now - 5 * 60_000) return
+        epgFetchedAt[c.streamId] = now
+        viewModelScope.launch { runCatching { Xtream.shortEpg(acc, c.streamId) }.onSuccess { epg[c.streamId] = it } }
+    }
+    fun nowNext(c: Channel?): Pair<Programme?, Programme?> {
+        if (c == null) return null to null
+        val list = epg[c.streamId].orEmpty()
+        val now = System.currentTimeMillis() / 1000
+        val i = list.indexOfFirst { now in it.start until it.end }
+        return if (i >= 0) list[i] to list.getOrNull(i + 1) else null to list.firstOrNull { it.start > now }
+    }
+
+    // ---------------- Films & series ----------------
+    fun openFilms() {
+        go(Screen.Films)
+        val acc = account ?: return
+        if (vodCategories.isEmpty()) viewModelScope.launch {
+            runCatching { Xtream.vodCategories(acc) }.onSuccess { list ->
+                vodCategories = Tidy.sort(list, homeFirst)
+                if (filmCategory == null) vodCategories.firstOrNull()?.let { selectFilmCategory(it.id) }
+            }.onFailure { error = friendly(it) }
+        }
+    }
+    fun selectFilmCategory(id: String) {
+        filmCategory = id
+        val acc = account ?: return
+        if (movies[id] == null) viewModelScope.launch { runCatching { Xtream.movies(acc, id) }.onSuccess { movies[id] = it } }
+    }
+    fun openSeriesList() {
+        go(Screen.Series)
+        val acc = account ?: return
+        if (seriesCategories.isEmpty()) viewModelScope.launch {
+            runCatching { Xtream.seriesCategories(acc) }.onSuccess { list ->
+                seriesCategories = Tidy.sort(list, homeFirst)
+                if (seriesCategory == null) seriesCategories.firstOrNull()?.let { selectSeriesCategory(it.id) }
+            }.onFailure { error = friendly(it) }
+        }
+    }
+    fun selectSeriesCategory(id: String) {
+        seriesCategory = id
+        val acc = account ?: return
+        if (seriesLists[id] == null) viewModelScope.launch { runCatching { Xtream.series(acc, id) }.onSuccess { seriesLists[id] = it } }
+    }
+    fun openSeries(s: Series) {
+        val acc = account ?: return
+        seriesInfo = SeriesInfo(s, emptyMap())
+        go(Screen.SeriesDetail)
+        viewModelScope.launch {
+            runCatching { Xtream.seriesInfo(acc, s) }.onSuccess { seriesInfo = it }.onFailure { error = friendly(it) }
+        }
+    }
+    fun openSeriesById(seriesId: Int, name: String, cover: String?) = openSeries(Series(seriesId, name, cover, null, null))
+
+    // ---------------- Playing ----------------
+    fun playChannel(c: Channel, list: List<Channel>? = null) {
+        zapList = list?.takeIf { it.isNotEmpty() } ?: byCategory[c.categoryId].orEmpty().ifEmpty { channels }
+        tune(c)
+        go(Screen.Player)
+    }
+    private fun livePlayable(c: Channel): Playable? {
+        val acc = account ?: return null
+        return Playable("live:${c.streamId}", "live", c.name, categoryName(c.categoryId), c.icon,
+            acc.liveUrl(c.streamId, if (prefs.preferHls) "m3u8" else "ts"), c.streamId.toString(), channel = c)
+    }
+    private fun tune(c: Channel) {
+        playing = livePlayable(c)
+        recentChannels = (listOf(c.streamId) + recentChannels.filter { it != c.streamId }).take(20)
+        prefs.recentChannels = recentChannels
+        loadEpg(c)
+    }
+    fun zap(step: Int) {
+        val list = zapList.ifEmpty { channels }
+        if (list.isEmpty()) return
+        val idx = list.indexOfFirst { it.streamId == playing?.channel?.streamId }
+        tune(list[((if (idx < 0) 0 else idx + step) % list.size + list.size) % list.size])
+    }
+    fun switchChannel(c: Channel) = tune(c)
+    fun liveUrlFor(c: Channel, hls: Boolean): String = account?.liveUrl(c.streamId, if (hls) "m3u8" else "ts") ?: ""
+
+    fun playMovie(m: Movie) {
+        val acc = account ?: return
+        val key = "movie:${m.streamId}"
+        val pos = resumes.firstOrNull { it.key == key }?.takeIf { !it.finished }?.positionMs ?: 0
+        playing = Playable(key, "movie", m.name, "Film", m.poster, acc.movieUrl(m.streamId, m.ext), "${m.streamId}|${m.ext}", pos)
+        go(Screen.Player)
+    }
+
+    private fun episodePlayable(info: SeriesInfo, e: Episode, withNext: Boolean = true): Playable? {
+        val acc = account ?: return null
+        val key = "ep:${e.id}"
+        val pos = resumes.firstOrNull { it.key == key }?.takeIf { !it.finished }?.positionMs ?: 0
+        val ordered = info.seasons.toSortedMap().values.flatten()
+        val nextEp = ordered.getOrNull(ordered.indexOfFirst { it.id == e.id } + 1)
+        return Playable(
+            key, "episode", info.series.name,
+            "S${e.season} · E${e.number}" + (if (e.title.isNotBlank() && !e.title.contains(info.series.name)) " · ${e.title}" else ""),
+            info.series.cover ?: e.image, acc.episodeUrl(e.id, e.ext),
+            "${info.series.seriesId}|${e.id}|${e.ext}|${e.season}|${e.number}", pos,
+            next = if (withNext && nextEp != null) episodePlayable(info, nextEp, withNext = false) else null,
+        )
+    }
+    fun playEpisode(info: SeriesInfo, e: Episode) {
+        playing = episodePlayable(info, e) ?: return
+        go(Screen.Player)
+    }
+    /** When an episode ends, carry straight on with the next one (and line up the one after). */
+    fun playNext() {
+        val n = playing?.next ?: return
+        val info = seriesInfo
+        val ep = info?.seasons?.values?.flatten()?.firstOrNull { "ep:${it.id}" == n.key }
+        playing = if (info != null && ep != null) episodePlayable(info, ep) else n
+    }
+
+    fun playRecording(r: Recording) {
+        val key = "rec:${r.id}"
+        val pos = resumes.firstOrNull { it.key == key }?.takeIf { !it.finished }?.positionMs ?: 0
+        playing = Playable(key, "recording", r.title, "Recorded · ${r.channel}", null, File(r.path).toURI().toString(), r.path, pos)
+        go(Screen.Player)
+    }
+
+    fun playResume(r: Resume) {
+        val acc = account ?: return
+        when (r.kind) {
+            "movie" -> {
+                val (id, ext) = r.ref.split('|').let { it[0] to it.getOrElse(1) { "mp4" } }
+                playing = Playable(r.key, "movie", r.title, r.subtitle, r.image, acc.movieUrl(id.toInt(), ext), r.ref, r.positionMs)
+                go(Screen.Player)
+            }
+            "episode" -> {
+                val p = r.ref.split('|')
+                val seriesId = p[0].toIntOrNull() ?: return
+                playing = Playable(r.key, "episode", r.title, r.subtitle, r.image, acc.episodeUrl(p[1], p.getOrElse(2) { "mp4" }), r.ref, r.positionMs)
+                go(Screen.Player)
+                // Load the series in the background so "next episode" works.
+                viewModelScope.launch {
+                    runCatching { Xtream.seriesInfo(acc, Series(seriesId, r.title, r.image, null, null)) }.onSuccess { info ->
+                        seriesInfo = info
+                        val ep = info.seasons.values.flatten().firstOrNull { it.id == p[1] }
+                        val cur = playing
+                        if (ep != null && cur?.key == r.key) playing = cur.copy(next = episodePlayable(info, ep)?.next)
+                    }
+                }
+            }
+            "recording" -> recordings.firstOrNull { "rec:${it.id}" == r.key }?.let { playRecording(it) }
+        }
+    }
+
+    fun savePosition(p: Playable, positionMs: Long, durationMs: Long) {
+        if (p.kind == "live" || durationMs <= 0) return
+        val r = Resume(p.key, p.kind, p.title, p.subtitle, p.image, p.ref, positionMs, durationMs, System.currentTimeMillis())
+        resumes = (listOf(r) + resumes.filter { it.key != p.key })
+        prefs.resumes = resumes
+    }
+    val continueWatching: List<Resume> get() = resumes.filter { !it.finished }
+
+    // ---------------- Recording ----------------
+    fun refreshRecordings() { recordings = prefs.recordings; rules = prefs.seriesRules }
+
+    /** Record what's on now on this channel, until the programme ends (or for an hour if there's no guide). */
+    fun recordNow(c: Channel) {
+        val now = System.currentTimeMillis() / 1000
+        val (cur, _) = nowNext(c)
+        val title = cur?.title?.ifBlank { null } ?: c.name
+        val end = (cur?.end ?: (now + 3600)) + 120
+        Scheduler.add(getApplication<Application>(), title, c.name, c.streamId, now, end)
+        refreshRecordings()
+        toast = "Recording “$title”" +
+            if (maxConnections <= 1) ". Your plan allows 1 screen, so stay on this channel while it records." else ""
+    }
+
+    fun recordSeries(c: Channel, title: String) {
+        val rule = SeriesRule(UUID.randomUUID().toString().take(8), c.streamId, c.name, title)
+        prefs.seriesRules = prefs.seriesRules + rule
+        refreshRecordings()
+        toast = "Every “$title” on ${c.name} will record"
+        viewModelScope.launch { SeriesWorker.check(getApplication<Application>(), listOf(rule)); refreshRecordings() }
+    }
+
+    fun deleteRecording(r: Recording) {
+        Scheduler.cancel(getApplication<Application>(), r)
+        runCatching { File(r.path).delete() }
+        prefs.recordings = prefs.recordings.filter { it.id != r.id }
+        resumes = resumes.filter { it.key != "rec:${r.id}" }; prefs.resumes = resumes
+        refreshRecordings()
+    }
+    fun stopRecording(r: Recording) {
+        Scheduler.cancel(getApplication<Application>(), r)
+        prefs.updateRecording(r.id) { it.copy(status = "done", end = System.currentTimeMillis() / 1000) }
+        refreshRecordings()
+    }
+    fun deleteRule(rule: SeriesRule) {
+        prefs.seriesRules = prefs.seriesRules.filter { it.id != rule.id }
+        prefs.recordings.filter { it.ruleId == rule.id && it.status == "scheduled" }.forEach { Scheduler.cancel(getApplication<Application>(), it) }
+        prefs.recordings = prefs.recordings.filterNot { it.ruleId == rule.id && it.status == "scheduled" }
+        refreshRecordings()
+    }
+
+    // ---------------- Multiview ----------------
+    fun openMultiview(start: Channel? = null) {
+        val n = maxConnections.coerceIn(1, 4)
+        multiview.clear()
+        val picks = (listOfNotNull(start) + favouriteChannels + recentChannelList + channels).distinctBy { it.streamId }.take(n)
+        multiview.addAll(picks)
+        go(Screen.Multiview)
+    }
+    fun setMultiview(index: Int, c: Channel) { if (index in multiview.indices) multiview[index] = c }
+
+    private fun friendly(e: Throwable): String = when (e) {
+        is XtreamException -> e.message ?: "Something went wrong."
+        is java.net.UnknownHostException -> "Couldn't find that server. Check the address."
+        is java.net.SocketTimeoutException -> "The server took too long to answer. Try again."
+        is IOException -> "Couldn't reach the server: ${e.message ?: "network error"}"
+        else -> e.message ?: "Something went wrong."
+    }
+}
