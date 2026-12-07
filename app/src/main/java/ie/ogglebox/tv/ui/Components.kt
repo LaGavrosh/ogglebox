@@ -190,7 +190,7 @@ fun Tile(
                             if (!down) {
                                 down = true; longFired = false
                                 holdJob?.cancel()
-                                holdJob = scope.launch { delay(550); if (down && !longFired) { longFired = true; onLongClick() } }
+                                holdJob = scope.launch { delay(550); if (down && !longFired) { longFired = true; down = false; ie.ogglebox.tv.OkGuard.swallowRelease = true; onLongClick() } }
                             }
                             true
                         }

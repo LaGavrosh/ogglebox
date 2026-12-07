@@ -54,6 +54,28 @@ class OggleApp : Application() {
 }
 
 class MainActivity : ComponentActivity() {
+    /**
+     * The OK button, sorted once for the whole app:
+     *  - a held OK sends a stream of repeat presses; those are dropped, so whatever gets focus
+     *    when a menu opens can never be "pressed" by the same hold;
+     *  - after a hold has opened a menu, the release of OK is swallowed too.
+     */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        val k = event.keyCode
+        if (k == android.view.KeyEvent.KEYCODE_DPAD_CENTER || k == android.view.KeyEvent.KEYCODE_ENTER ||
+            k == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER || k == android.view.KeyEvent.KEYCODE_BUTTON_A
+        ) {
+            if (event.action == android.view.KeyEvent.ACTION_DOWN) {
+                if (event.repeatCount > 0) return true
+                OkGuard.swallowRelease = false
+            } else if (event.action == android.view.KeyEvent.ACTION_UP && OkGuard.swallowRelease) {
+                OkGuard.swallowRelease = false
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -96,3 +118,7 @@ fun OggleBoxApp(vm: AppViewModel = viewModel()) {
         }
     }
 }
+
+
+/** Set when holding OK has opened a menu, so letting go of OK doesn't also pick something in it. */
+object OkGuard { @Volatile var swallowRelease = false }
