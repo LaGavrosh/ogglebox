@@ -56,7 +56,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
+import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.Tracks
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -78,13 +81,13 @@ fun PlayerScreen(vm: AppViewModel) {
     var buffering by remember { mutableStateOf(true) }
     var paused by remember { mutableStateOf(false) }
     var showInfo by remember { mutableStateOf(true) }
-    var showActions by remember { mutableStateOf(false) }
+    var showOptions by remember { mutableStateOf(false) }
+    var tracksTick by remember { mutableIntStateOf(0) }
     var showList by remember { mutableStateOf(false) }
     var poke by remember { mutableIntStateOf(0) }
     var pos by remember { mutableLongStateOf(0L) }
     var dur by remember { mutableLongStateOf(0L) }
     val root = remember { FocusRequester() }
-    val firstAction = remember { FocusRequester() }
 
     fun save() { if (!live) vm.savePosition(item, player.currentPosition, player.duration.coerceAtLeast(0)) }
 
@@ -119,9 +122,25 @@ fun PlayerScreen(vm: AppViewModel) {
                 }
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) { paused = !isPlaying && !buffering }
+            override fun onTracksChanged(tracks: Tracks) {
+                tracksTick++
+                val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+                if (audio.isNotEmpty() && audio.none { it.isSelected }) {
+                    val f = audio.first().getTrackFormat(0)
+                    vm.toast = "No sound: this version's audio (${f.sampleMimeType?.substringAfter('/') ?: "unknown"}) won't play. Press ▼ to try another audio track or version."
+                }
+            }
         }
-        player.addListener(l)
-        onDispose { save(); player.removeListener(l) }
+        val a = object : AnalyticsListener {
+            override fun onAudioSinkError(eventTime: AnalyticsListener.EventTime, audioSinkError: Exception) {
+                vm.toast = "Sound problem: ${audioSinkError.message?.take(80) ?: "audio output failed"}"
+            }
+            override fun onAudioCodecError(eventTime: AnalyticsListener.EventTime, audioCodecError: Exception) {
+                vm.toast = "Sound problem: ${audioCodecError.message?.take(80) ?: "couldn't decode the sound"}"
+            }
+        }
+        player.addListener(l); player.addAnalyticsListener(a)
+        onDispose { save(); player.removeListener(l); player.removeAnalyticsListener(a) }
     }
     DisposableEffect(Unit) { onDispose { player.release(); vm.mood = Mood.Normal } }
 
@@ -136,18 +155,17 @@ fun PlayerScreen(vm: AppViewModel) {
     }
     LaunchedEffect(item.key) { showInfo = true; poke++ }
     LaunchedEffect(item.key) { if (live) { delay(60_000); item.channel?.let { vm.markWatched(it) } } }
-    LaunchedEffect(poke, showList, showActions, paused) {
-        if (!showList && !showActions && !paused) { delay(5000); showInfo = false }
+    LaunchedEffect(poke, showList, showOptions, paused) {
+        if (!showList && !showOptions && !paused) { delay(5000); showInfo = false }
     }
-    LaunchedEffect(showList, showActions) {
-        if (showActions) { delay(80); runCatching { firstAction.requestFocus() } }
-        else if (!showList) { delay(60); runCatching { root.requestFocus() } }
+    LaunchedEffect(showList, showOptions) {
+        if (!showList && !showOptions) { delay(60); runCatching { root.requestFocus() } }
     }
 
     BackHandler {
         when {
             showList -> showList = false
-            showActions -> { showActions = false; showInfo = false }
+            showOptions -> showOptions = false
             else -> { save(); vm.back() }
         }
     }
@@ -156,14 +174,16 @@ fun PlayerScreen(vm: AppViewModel) {
         Modifier.fillMaxSize().background(Color.Black)
             .focusRequester(root)
             .onKeyEvent { e ->
-                if (showList || showActions || e.type != KeyEventType.KeyDown) return@onKeyEvent false
+                if (showList || showOptions || e.type != KeyEventType.KeyDown) return@onKeyEvent false
                 val k = e.key.nativeKeyCode
+                if (k == AKey.KEYCODE_DPAD_DOWN || k == AKey.KEYCODE_MENU || k == AKey.KEYCODE_CAPTIONS) { showInfo = true; showOptions = true; return@onKeyEvent true }
                 if (live) when (k) {
-                    AKey.KEYCODE_DPAD_UP, AKey.KEYCODE_CHANNEL_UP -> { vm.zap(+1); true }
-                    AKey.KEYCODE_DPAD_DOWN, AKey.KEYCODE_CHANNEL_DOWN -> { vm.zap(-1); true }
-                    AKey.KEYCODE_DPAD_LEFT, AKey.KEYCODE_MENU -> { showList = true; true }
-                    AKey.KEYCODE_DPAD_CENTER, AKey.KEYCODE_ENTER, AKey.KEYCODE_NUMPAD_ENTER -> { showInfo = true; showActions = true; true }
-                    AKey.KEYCODE_DPAD_RIGHT, AKey.KEYCODE_INFO -> { showInfo = !showInfo; poke++; true }
+                    AKey.KEYCODE_CHANNEL_UP -> { vm.zap(+1); true }
+                    AKey.KEYCODE_CHANNEL_DOWN -> { vm.zap(-1); true }
+                    AKey.KEYCODE_DPAD_LEFT -> { showList = true; true }
+                    AKey.KEYCODE_DPAD_CENTER, AKey.KEYCODE_ENTER, AKey.KEYCODE_NUMPAD_ENTER ->
+                        { if (showInfo) showOptions = true else showInfo = true; poke++; true }
+                    AKey.KEYCODE_DPAD_UP, AKey.KEYCODE_DPAD_RIGHT, AKey.KEYCODE_INFO -> { showInfo = !showInfo; poke++; true }
                     else -> false
                 } else when (k) {
                     AKey.KEYCODE_DPAD_CENTER, AKey.KEYCODE_ENTER, AKey.KEYCODE_NUMPAD_ENTER, AKey.KEYCODE_MEDIA_PLAY_PAUSE, AKey.KEYCODE_SPACE -> {
@@ -173,7 +193,7 @@ fun PlayerScreen(vm: AppViewModel) {
                     AKey.KEYCODE_MEDIA_PAUSE -> { player.pause(); showInfo = true; true }
                     AKey.KEYCODE_DPAD_LEFT, AKey.KEYCODE_MEDIA_REWIND -> { player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0)); showInfo = true; poke++; true }
                     AKey.KEYCODE_DPAD_RIGHT, AKey.KEYCODE_MEDIA_FAST_FORWARD -> { player.seekTo(player.currentPosition + 30_000); showInfo = true; poke++; true }
-                    AKey.KEYCODE_DPAD_UP, AKey.KEYCODE_DPAD_DOWN, AKey.KEYCODE_INFO -> { showInfo = !showInfo; poke++; true }
+                    AKey.KEYCODE_DPAD_UP, AKey.KEYCODE_INFO -> { showInfo = !showInfo; poke++; true }
                     else -> false
                 }
             }
@@ -197,7 +217,7 @@ fun PlayerScreen(vm: AppViewModel) {
             Column(Modifier.align(Alignment.Center).glass(false, RoundedCornerShape(24.dp)).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 EyesMark(vm, 64.dp)
                 Text("This one won't play right now", color = P.Text, fontFamily = P.Sans, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.padding(top = 14.dp))
-                Text(if (live) "Press ▲ or ▼ to try another channel." else "Press Back and try again in a minute.", color = P.Sub, fontFamily = P.Sans, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+                Text(if (live) "Press ◀ for the channel list, or ▼ to try another version." else "Press Back and try again in a minute.", color = P.Sub, fontFamily = P.Sans, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
             }
         } else if (buffering) {
             Box(Modifier.align(Alignment.Center)) { EyesLoader(64.dp) }
@@ -206,9 +226,11 @@ fun PlayerScreen(vm: AppViewModel) {
             Box(Modifier.align(Alignment.TopEnd).padding(26.dp).glass(false, RoundedCornerShape(18.dp)).padding(12.dp)) { EyesMark(vm, 64.dp) }
         }
 
-        AnimatedVisibility(showInfo || showList || showActions || paused, enter = fadeIn(), exit = fadeOut()) {
-            if (live) LiveInfo(vm, item, showActions, firstAction) { showActions = false; showInfo = false }
-            else VodInfo(item, pos, dur, paused)
+        AnimatedVisibility(showInfo || showList || showOptions || paused, enter = fadeIn(), exit = fadeOut()) {
+            if (live) LiveInfo(vm, item) else VodInfo(item, pos, dur, paused)
+        }
+        AnimatedVisibility(showOptions, Modifier.align(Alignment.TopEnd), enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut()) {
+            PlayerOptions(vm, player, item, tracksTick) { showOptions = false }
         }
         AnimatedVisibility(showList, enter = slideInHorizontally { -it } + fadeIn(), exit = slideOutHorizontally { -it } + fadeOut()) {
             ChannelList(vm) { showList = false }
@@ -229,7 +251,7 @@ private fun InfoShell(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun LiveInfo(vm: AppViewModel, item: Playable, actions: Boolean, firstAction: FocusRequester, close: () -> Unit) {
+private fun LiveInfo(vm: AppViewModel, item: Playable) {
     val ch = item.channel ?: return
     val (now, next) = vm.nowNext(ch)
     val nowSec = System.currentTimeMillis() / 1000
@@ -250,16 +272,7 @@ private fun LiveInfo(vm: AppViewModel, item: Playable, actions: Boolean, firstAc
         }
         Text(line, color = P.Sub, fontFamily = P.Sans, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
         if (now != null) ProgressBar(now.progress(nowSec), Modifier.padding(top = 14.dp).fillMaxWidth().height(5.dp), color = P.Red)
-        if (actions) {
-            Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Pill("● Record this", { vm.recordNow(ch); close() }, vm = vm, focusRequester = firstAction)
-                if (now != null) Pill("Record the series", { vm.recordSeries(ch, now.title); close() }, vm = vm)
-                Pill(if (ch.streamId in vm.favourites) "★ Favourite" else "☆ Add to favourites", { vm.toggleFavourite(ch) }, vm = vm)
-                Pill("Multiview", { vm.openMultiview(ch) }, vm = vm)
-            }
-        } else {
-            Text("▲▼ change channel    ◀ channel list    OK record & more    ▶ info", color = P.Faint, fontFamily = P.Sans, fontSize = 11.sp, modifier = Modifier.padding(top = 14.dp))
-        }
+        Text("◀ channel list    ▼ options: audio, subtitles, record    CH +/− change channel", color = P.Faint, fontFamily = P.Sans, fontSize = 11.sp, modifier = Modifier.padding(top = 14.dp))
     }
 }
 
@@ -275,7 +288,7 @@ private fun VodInfo(item: Playable, pos: Long, dur: Long, paused: Boolean) {
             Text("-" + clock((dur - pos).coerceAtLeast(0)), color = P.Sub, fontFamily = P.Sans, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
         }
         Text(
-            (if (paused) "Paused   ·   " else "") + "OK play/pause    ◀ back 10s    ▶ forward 30s" + (if (item.next != null) "    ·    Up next: ${item.next.subtitle}" else ""),
+            (if (paused) "Paused   ·   " else "") + "OK play/pause    ◀ back 10s    ▶ forward 30s    ▼ audio & subtitles" + (if (item.next != null) "    ·    Up next: ${item.next.subtitle}" else ""),
             color = P.Faint, fontFamily = P.Sans, fontSize = 11.sp, modifier = Modifier.padding(top = 12.dp),
         )
     }

@@ -545,8 +545,8 @@ fun MenuRow(vm: AppViewModel, label: String, onClick: () -> Unit, focusRequester
     Tile(onClick, Modifier.fillMaxWidth(), vm, RoundedCornerShape(10.dp), focusRequester, scaleBy = 1.02f, ring = false, onLongClick = onLongClick) { f ->
         Row(Modifier.fillMaxWidth().background(if (f) Color.White else Color.Transparent).padding(horizontal = 12.dp, vertical = 9.dp),
             horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = T.Item.copy(fontSize = 13.sp, color = if (f) P.Ink else P.Text))
-            if (trailing != null) Text(trailing, style = T.Small.copy(color = if (f) P.Ink.copy(alpha = 0.6f) else P.Faint))
+            Text(label, style = T.Item.copy(fontSize = 13.sp, color = if (f) P.Ink else P.Text), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            if (trailing != null) Text(trailing, style = T.Small.copy(color = if (f) P.Ink.copy(alpha = 0.6f) else P.Faint), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp))
         }
     }
 }
