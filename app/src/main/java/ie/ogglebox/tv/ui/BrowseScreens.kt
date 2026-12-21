@@ -229,7 +229,7 @@ fun ScoresRow(vm: AppViewModel, name: String, year: String?, series: Boolean, mo
         s.imdb?.let { Score("IMDb", it, Color(0xFFF5C518), Color(0xFF111111)) }
         s.rotten?.let { v ->
             val fresh = (v.removeSuffix("%").toIntOrNull() ?: 0) >= 60
-            Score(if (fresh) "🍅" else "Rotten", v, if (fresh) Color(0xFFFA320A) else Color(0xFF0AC855), Color.White, label = "Rotten Tomatoes")
+            Score("Rotten Tomatoes", v, if (fresh) Color(0xFFFA320A) else Color(0xFF0AC855), Color.White)
         }
         s.meta?.let { Score("Metacritic", it, Color(0xFF2B2B2B), Color.White) }
     }
@@ -238,7 +238,7 @@ fun ScoresRow(vm: AppViewModel, name: String, year: String?, series: Boolean, mo
 @Composable
 private fun Score(tag: String, value: String, bg: Color, fg: Color, label: String = tag) {
     Row(Modifier.background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(8.dp)).padding(end = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(if (tag == "🍅") "RT" else tag.take(10), color = fg, fontFamily = P.Sans, fontWeight = FontWeight.ExtraBold, fontSize = 9.sp,
+        Text(tag, color = fg, fontFamily = P.Sans, fontWeight = FontWeight.ExtraBold, fontSize = 9.sp,
             modifier = Modifier.background(bg, RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 4.dp))
         Text(value, color = P.Text, fontFamily = P.Sans, fontWeight = FontWeight.Bold, fontSize = 11.sp, modifier = Modifier.padding(start = 7.dp))
     }
