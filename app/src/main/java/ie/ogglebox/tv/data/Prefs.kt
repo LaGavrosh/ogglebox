@@ -133,6 +133,16 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("surround", false)
         set(v) = sp.edit().putBoolean("surround", v).apply()
 
+    /** A random number for this box, made up on first run: lets the counter tell boxes apart without knowing whose. */
+    val installId: String
+        get() = sp.getString("installId", null) ?: java.util.UUID.randomUUID().toString().also { sp.edit().putString("installId", it).apply() }
+    var shareStats: Boolean
+        get() = sp.getBoolean("shareStats", true)
+        set(v) = sp.edit().putBoolean("shareStats", v).apply()
+    var lastPingDay: Long
+        get() = sp.getLong("lastPingDay", 0L)
+        set(v) = sp.edit().putLong("lastPingDay", v).apply()
+
     /** The viewer's own OMDb key, for IMDb / Rotten Tomatoes / Metacritic scores. */
     var omdbKey: String?
         get() = sp.getString("omdbKey", null)?.takeIf { it.isNotBlank() }

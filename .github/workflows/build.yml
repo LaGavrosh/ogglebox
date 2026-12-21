@@ -3,6 +3,7 @@ name: Build OggleBox
 on:
   push:
     branches: [ main ]
+    paths-ignore: [ 'worker/**', '.github/workflows/stats.yml' ]
   workflow_dispatch:
 
 permissions:
@@ -24,6 +25,8 @@ jobs:
           gradle-version: '8.11.1'
 
       - name: Build the app
+        env:
+          STATS_URL: ${{ vars.STATS_URL }}
         run: gradle assembleRelease --no-daemon --stacktrace
 
       - name: Name the file

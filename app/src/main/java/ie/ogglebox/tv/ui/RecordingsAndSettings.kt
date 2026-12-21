@@ -143,6 +143,10 @@ fun SettingsScreen(vm: AppViewModel) {
                 }
                 item { Text("Artwork from your films and series, with the telly drifting by. Pick OTB under Screen saver.", style = T.Small) }
 
+                item { Group("Privacy") }
+                item { MenuRow(vm, "Count this box anonymously", { vm.changeShareStats(!vm.shareStats) }, trailing = if (vm.shareStats) "On" else "Off") }
+                item { Text("Once a day OTB says a nameless hello so its maker can see how many boxes use it and in which countries. No logins, names or what you watch.", style = T.Small) }
+
                 item { Group("Home") }
                 item { MenuRow(vm, "Continue watching", { vm.changeShowContinue(!vm.showContinueRow) }, trailing = if (vm.showContinueRow) "Shown" else "Hidden") }
                 item { MenuRow(vm, "Switch profile", { vm.go(Screen.Profiles) }) }

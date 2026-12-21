@@ -159,7 +159,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (account != null) refresh(if (quick) prefs.leftChannel else -1)
         prefs.leftAt = 0L
         checkUpdate(announce = true)
+        viewModelScope.launch { ie.ogglebox.tv.data.Stats.hello(prefs, ie.ogglebox.tv.BuildConfig.VERSION_NAME) }
     }
+    var shareStats by mutableStateOf(prefs.shareStats); private set
+    fun changeShareStats(v: Boolean) { shareStats = v; prefs.shareStats = v }
 
     /** Called when the app goes into the background. */
     fun onLeave() {

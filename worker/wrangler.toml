@@ -1,0 +1,13 @@
+# OTB's tiny usage counter: one anonymous "hello" a day from each box.
+name = "otb-stats"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "STATS"
+class_name = "Stats"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Stats"]

@@ -1,0 +1,30 @@
+name: OTB stats counter
+
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'worker/**', '.github/workflows/stats.yml' ]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      STATS_KEY: ${{ secrets.OTB_STATS_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Waiting for the Cloudflare secrets
+        if: env.CLOUDFLARE_API_TOKEN == '' || env.CLOUDFLARE_ACCOUNT_ID == ''
+        run: echo "Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID as repository secrets, then run this again."
+      - name: Deploy to Cloudflare
+        if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        working-directory: worker
+        run: |
+          npx --yes wrangler@4 deploy 2>&1 | tee deploy.log
+          if [ -n "$STATS_KEY" ]; then printf '%s' "$STATS_KEY" | npx --yes wrangler@4 secret put STATS_KEY; fi
+          echo "STATS URL: $(grep -o 'https://[a-z0-9.-]*workers\.dev' deploy.log | head -1)"

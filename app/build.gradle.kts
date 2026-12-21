@@ -14,6 +14,8 @@ android {
         targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1)
         versionName = "1.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+        // Where the anonymous daily "hello" goes (the otb-stats worker); empty = off.
+        buildConfigField("String", "STATS_URL", "\"" + (System.getenv("STATS_URL") ?: "").trim().trimEnd('/') + "\"")
     }
 
     signingConfigs {
@@ -43,6 +45,7 @@ android {
         jvmTarget = "17"
     }
     buildFeatures {
+        buildConfig = true
         compose = true
     }
     lint {
