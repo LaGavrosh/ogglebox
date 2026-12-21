@@ -320,7 +320,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             update = runCatching { Updater.check(getApplication<Application>()) }.getOrNull()
             updateChecked = true
-            if (announce && update != null) toast = "A new version of OggleBox is ready. Open your profile menu to update."
+            if (announce && update != null) toast = "A new version of OTB is ready. Open your profile menu to update."
         }
     }
     fun installUpdate() {
@@ -331,7 +331,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 updateProgress = 0f
                 val f = Updater.download(getApplication<Application>(), u) { p -> updateProgress = p }
                 updateProgress = null
-                if (!Updater.install(getApplication<Application>(), f)) toast = "Allow OggleBox to install apps, then press Update again."
+                if (!Updater.install(getApplication<Application>(), f)) toast = "Allow OTB to install apps, then press Update again."
             } catch (e: Exception) { updateProgress = null; toast = "Update didn't download: ${e.message}" }
         }
     }

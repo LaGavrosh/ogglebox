@@ -161,7 +161,7 @@ fun ProfileMenu(vm: AppViewModel) {
                     Text("Watching now", style = T.Small)
                 }
             }
-            if (vm.update != null) MenuRow(vm, "Update OggleBox", { go { vm.go(Screen.Settings) } }, first, "New")
+            if (vm.update != null) MenuRow(vm, "Update OTB", { go { vm.go(Screen.Settings) } }, first, "New")
             MenuRow(vm, "Switch profile", { go { vm.go(Screen.Profiles) } }, if (vm.update == null) first else null)
             MenuRow(vm, "Settings", { go { vm.go(Screen.Settings) } })
             MenuRow(vm, "Multiview", { go { vm.openMultiview() } })

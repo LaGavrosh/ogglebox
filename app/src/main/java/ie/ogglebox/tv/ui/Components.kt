@@ -93,7 +93,7 @@ import java.util.Locale
 import kotlin.math.hypot
 import kotlin.math.min
 
-/** OggleBox design tokens. Sizes are tuned for a 1080p TV seen from the sofa. */
+/** OTB design tokens. Sizes are tuned for a 1080p TV seen from the sofa. */
 object P {
     val Bg = Color(0xFF0A0A0D)
     val Card = Color(0xFF16161C)
@@ -105,7 +105,7 @@ object P {
     val GlassHi = Color(0x2EFFFFFF)
     val Edge = Color(0x12FFFFFF)
     val EdgeHi = Color(0x80FFFFFF)
-    val Red = Color(0xFFFF4B3E)
+    val Red = Color(0xFFFF5A1F) // OTB Tango
     val Ink = Color(0xFF0A0A0D)
     val EyeWhite = Color(0xFFFFFDF6)
     val EyeShade = Color(0xFFE4DCCB)
@@ -434,22 +434,20 @@ fun EyesMark(vm: AppViewModel?, size: Dp = 32.dp, brows: Boolean = false) {
 
 @Composable
 fun Logo(vm: AppViewModel?, height: Dp = 15.dp) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        EyesMark(vm, size = height * 2.1f)
-        Text("OggleBox", style = TextStyle(fontFamily = P.Sans, fontWeight = FontWeight.ExtraBold, fontSize = (height.value * 0.95f).sp, letterSpacing = (-0.2).sp, color = P.Text))
-    }
+    Wordmark(height * 1.7f)
 }
 
 /** Loading: the eyes glancing left and right, with the odd blink. */
 @Composable
 fun EyesLoader(size: Dp = 56.dp) {
+    // The OTB telly: antennae twitching for signal while the B flickers.
     val t = rememberInfiniteTransition(label = "loader")
-    val x by t.animateFloat(-0.8f, 0.8f, infiniteRepeatable(tween(700, easing = LinearEasing), RepeatMode.Reverse), label = "x")
-    val blink by t.animateFloat(1f, 1f, infiniteRepeatable(keyframes { durationMillis = 2600; 1f at 2300; 0.1f at 2400; 1f at 2500 }), label = "b")
-    Canvas(Modifier.width(size).height(size * 0.45f)) {
-        val r = this.size.height / 2.2f
-        listOf(this.size.width / 2 - r * 1.15f, this.size.width / 2 + r * 1.15f).forEach { cx ->
-            drawEye(Offset(cx, this.size.height / 2), r, Offset(x, 0.15f), Color.White, showBrow = false, blink = blink)
+    val wiggle by t.animateFloat(-9f, 9f, infiniteRepeatable(tween(420, easing = LinearEasing), RepeatMode.Reverse), label = "w")
+    val glow by t.animateFloat(0.35f, 1f, infiniteRepeatable(tween(700, easing = LinearEasing), RepeatMode.Reverse), label = "g")
+    Canvas(Modifier.width(size).height(size * 0.8f)) {
+        val s = this.size.height / 340f
+        translate((this.size.width - 512f * s) / 2f, -48f * s) {
+            scale(s, Offset.Zero) { drawTelly(Brand.Tango, antenna = wiggle, bColor = Brand.Tango.copy(alpha = glow)) }
         }
     }
 }

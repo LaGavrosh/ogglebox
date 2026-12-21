@@ -149,7 +149,7 @@ class RecordingService : Service() {
     private fun goForeground() {
         val n: Notification = NotificationCompat.Builder(this, REC_CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher)
-            .setContentTitle("OggleBox is recording")
+            .setContentTitle("OTB is recording")
             .setContentText(if (jobs.size > 1) "${jobs.size} recordings" else "Recording in progress")
             .setOngoing(true)
             .build()

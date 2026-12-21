@@ -1,15 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- OTB app icon: the B inside the telly, white on Tango orange. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#151515" android:pathData="M0,0h108v108h-108z" />
-    <path android:fillColor="#FFFDF6" android:pathData="M36,58m-15,0a15,15 0,1 1,30 0a15,15 0,1 1,-30 0" />
-    <path android:fillColor="#FFFDF6" android:pathData="M72,58m-15,0a15,15 0,1 1,30 0a15,15 0,1 1,-30 0" />
-    <path android:fillColor="#111111" android:pathData="M40,62m-7,0a7,7 0,1 1,14 0a7,7 0,1 1,-14 0" />
-    <path android:fillColor="#111111" android:pathData="M76,62m-7,0a7,7 0,1 1,14 0a7,7 0,1 1,-14 0" />
-    <path android:strokeColor="#FF4B3E" android:strokeWidth="5" android:strokeLineJoin="round"
-        android:pathData="M17,42 H53 L50,70 Q49,76 43,76 H27 Q21,76 20,70 Z" />
-    <path android:strokeColor="#FF4B3E" android:strokeWidth="5" android:strokeLineJoin="round"
-        android:pathData="M91,42 H55 L58,70 Q59,76 65,76 H81 Q87,76 88,70 Z" />
-    <path android:fillColor="#FF4B3E" android:pathData="M12,38 Q54,32 96,38 L95,44 Q54,40 13,44 Z" />
-    <path android:strokeColor="#FF4B3E" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="M22,30 Q36,22 50,29 M58,29 Q72,20 86,27" />
+    android:width="108dp" android:height="108dp" android:viewportWidth="512" android:viewportHeight="512">
+    <path android:fillColor="#FF5A1F" android:pathData="M0,0h512v512h-512z" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="16" android:strokeLineCap="round" android:pathData="M226,134 L178,66 M286,134 L338,62" />
+    <path android:fillColor="#FFFFFF" android:pathData="M154,60 a20,20 0 1,0 40,0 a20,20 0 1,0 -40,0 Z M322,56 a20,20 0 1,0 40,0 a20,20 0 1,0 -40,0 Z" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="32" android:pathData="M174,136 H338 A78,78 0 0 1 416,214 V298 A78,78 0 0 1 338,376 H174 A78,78 0 0 1 96,298 V214 A78,78 0 0 1 174,136 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M209.7 342Q198.6 342 194 338.7Q189.3 335.4 188.3 330.1Q187.3 324.8 187.3 319.1V192.4Q187.3 187 188.3 181.8Q189.3 176.6 194 173.3Q198.6 170 209.9 170H267.4Q282.4 170 294.2 177.2Q306 184.5 312.9 196.5Q319.8 208.6 319.8 222.6Q319.8 227.3 318.9 232Q318 236.8 316.2 241.4Q314.4 245.9 311.7 250.1Q315.8 255.3 318.8 261.3Q321.7 267.3 323.2 273.6Q324.7 279.8 324.7 286.2Q324.4 298 320.1 308.2Q315.8 318.4 308.2 325.9Q300.6 333.4 290.8 337.7Q280.9 342 269.9 342ZM232.3 297H267.4Q269.1 297 272.1 296.4Q275 295.8 277.4 293Q279.7 290.2 279.7 283.5Q279.7 280.1 279.1 277.7Q278.5 275.4 277.3 274.1Q276 272.7 274.4 272.1Q272.8 271.5 270.7 271.2Q268.7 271 266.2 271H263Q253.2 271 249 266.8Q244.8 262.6 244.8 252.1Q244.8 242 249.4 237.9Q253.9 233.9 264.2 233.9H267.2Q269.1 233.9 270.6 233.6Q272.1 233.4 273 232.4Q273.8 231.4 274.3 229.6Q274.8 227.7 274.8 224.5Q274.8 218.9 272.2 216.9Q269.6 215 262 215H232.3Z" />
 </vector>

@@ -1,19 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- OTB TV banner: the white OTB wordmark on Tango orange. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="320dp" android:height="180dp" android:viewportWidth="320" android:viewportHeight="180">
-    <path android:fillColor="#151515" android:pathData="M0,0h320v180h-320z" />
-    <path android:fillColor="#FF3EA5" android:pathData="M0,150h80v30h-80z" />
-    <path android:fillColor="#FFE14D" android:pathData="M80,150h80v30h-80z" />
-    <path android:fillColor="#00B8C8" android:pathData="M160,150h80v30h-80z" />
-    <path android:fillColor="#FF6A13" android:pathData="M240,150h80v30h-80z" />
-    <group android:translateX="106" android:translateY="20">
-        <path android:fillColor="#FFFDF6" android:pathData="M36,58m-15,0a15,15 0,1 1,30 0a15,15 0,1 1,-30 0" />
-        <path android:fillColor="#FFFDF6" android:pathData="M72,58m-15,0a15,15 0,1 1,30 0a15,15 0,1 1,-30 0" />
-        <path android:fillColor="#111111" android:pathData="M40,62m-7,0a7,7 0,1 1,14 0a7,7 0,1 1,-14 0" />
-        <path android:fillColor="#111111" android:pathData="M76,62m-7,0a7,7 0,1 1,14 0a7,7 0,1 1,-14 0" />
-        <path android:strokeColor="#FF4B3E" android:strokeWidth="5" android:strokeLineJoin="round" android:pathData="M17,42 H53 L50,70 Q49,76 43,76 H27 Q21,76 20,70 Z" />
-        <path android:strokeColor="#FF4B3E" android:strokeWidth="5" android:strokeLineJoin="round" android:pathData="M91,42 H55 L58,70 Q59,76 65,76 H81 Q87,76 88,70 Z" />
-        <path android:fillColor="#FF4B3E" android:pathData="M12,38 Q54,32 96,38 L95,44 Q54,40 13,44 Z" />
-        <path android:strokeColor="#FFFFFF" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="M22,30 Q36,22 50,29 M58,29 Q72,20 86,27" />
+    <path android:fillColor="#FF5A1F" android:pathData="M0,0h320v180h-320z" />
+    <group android:translateX="42.21" android:translateY="136.00" android:scaleX="0.5057" android:scaleY="0.5057">
+        <path android:fillColor="#FFFFFF" android:pathData="M73 4Q58.4 4 45.7 -1.5Q33 -7 23.4 -16.8Q13.8 -26.6 8.3 -39.5Q2.8 -52.4 2.8 -67Q2.8 -82.2 8.1 -95.4Q13.4 -108.6 22.8 -118.6Q32.2 -128.6 44.7 -134.2Q57.2 -139.8 71.4 -139.8Q86 -139.8 98.7 -134.3Q111.4 -128.8 121 -119Q130.6 -109.2 136 -96.1Q141.4 -83 141.4 -67.8Q141.4 -53 136.1 -40Q130.8 -27 121.3 -17.1Q111.8 -7.2 99.5 -1.6Q87.2 4 73 4ZM72 -32.6Q78.8 -32.6 84.8 -35.3Q90.8 -38 95.3 -42.7Q99.8 -47.4 102.3 -53.9Q104.8 -60.4 104.8 -67.8Q104.8 -75.2 102.2 -81.6Q99.6 -88 95.1 -92.9Q90.6 -97.8 84.7 -100.5Q78.8 -103.2 72.2 -103.2Q65.4 -103.2 59.5 -100.5Q53.6 -97.8 49.1 -92.9Q44.6 -88 42 -81.6Q39.4 -75.2 39.4 -67.8Q39.4 -60.6 42 -54.2Q44.6 -47.8 49.1 -42.9Q53.6 -38 59.5 -35.3Q65.4 -32.6 72 -32.6Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M254 -138.4Q257.8 -138.4 261.2 -137.8Q264.6 -137.2 266.9 -134Q269.2 -130.8 269.2 -123Q269.2 -115.4 266.9 -112.1Q264.6 -108.8 261.1 -108.2Q257.6 -107.6 253.8 -107.6H226.2V-16Q226.2 -11.6 225.4 -7.5Q224.6 -3.4 220.9 -0.8Q217.2 1.8 208 1.8Q199.2 1.8 195.4 -0.9Q191.6 -3.6 190.9 -7.7Q190.2 -11.8 190.2 -16.2V-107.6H162.4Q158.8 -107.6 155.3 -108.3Q151.8 -109 149.5 -112.2Q147.2 -115.4 147.2 -123.2Q147.2 -130.8 149.5 -134Q151.8 -137.2 155.4 -137.8Q159 -138.4 162.6 -138.4Z" />
+        <group android:translateX="244.77" android:translateY="-198.11" android:scaleX="0.5054" android:scaleY="0.5054">
+            <path android:strokeColor="#FFFFFF" android:strokeWidth="16" android:strokeLineCap="round" android:pathData="M226,134 L178,66 M286,134 L338,62" />
+            <path android:fillColor="#FFFFFF" android:pathData="M154,60 a20,20 0 1,0 40,0 a20,20 0 1,0 -40,0 Z M322,56 a20,20 0 1,0 40,0 a20,20 0 1,0 -40,0 Z" />
+            <path android:strokeColor="#FFFFFF" android:strokeWidth="32" android:pathData="M174,136 H338 A78,78 0 0 1 416,214 V298 A78,78 0 0 1 338,376 H174 A78,78 0 0 1 96,298 V214 A78,78 0 0 1 174,136 Z" />
+            <path android:fillColor="#FFFFFF" android:pathData="M209.7 342Q198.6 342 194 338.7Q189.3 335.4 188.3 330.1Q187.3 324.8 187.3 319.1V192.4Q187.3 187 188.3 181.8Q189.3 176.6 194 173.3Q198.6 170 209.9 170H267.4Q282.4 170 294.2 177.2Q306 184.5 312.9 196.5Q319.8 208.6 319.8 222.6Q319.8 227.3 318.9 232Q318 236.8 316.2 241.4Q314.4 245.9 311.7 250.1Q315.8 255.3 318.8 261.3Q321.7 267.3 323.2 273.6Q324.7 279.8 324.7 286.2Q324.4 298 320.1 308.2Q315.8 318.4 308.2 325.9Q300.6 333.4 290.8 337.7Q280.9 342 269.9 342ZM232.3 297H267.4Q269.1 297 272.1 296.4Q275 295.8 277.4 293Q279.7 290.2 279.7 283.5Q279.7 280.1 279.1 277.7Q278.5 275.4 277.3 274.1Q276 272.7 274.4 272.1Q272.8 271.5 270.7 271.2Q268.7 271 266.2 271H263Q253.2 271 249 266.8Q244.8 262.6 244.8 252.1Q244.8 242 249.4 237.9Q253.9 233.9 264.2 233.9H267.2Q269.1 233.9 270.6 233.6Q272.1 233.4 273 232.4Q273.8 231.4 274.3 229.6Q274.8 227.7 274.8 224.5Q274.8 218.9 272.2 216.9Q269.6 215 262 215H232.3Z" />
+        </group>
     </group>
 </vector>

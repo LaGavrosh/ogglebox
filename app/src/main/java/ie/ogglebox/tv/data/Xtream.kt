@@ -56,7 +56,7 @@ object Xtream {
         .followRedirects(true)
         .build()
 
-    const val USER_AGENT = "OggleBox/1.0 (Android TV)"
+    const val USER_AGENT = "OTB/1.0 (Android TV)"
 
     private suspend fun get(acc: Account, params: String): String = withContext(Dispatchers.IO) {
         val url = "${acc.base}/player_api.php?username=${enc(acc.username)}&password=${enc(acc.password)}$params"

@@ -16,7 +16,7 @@
 
     <application
         android:name=".OggleApp"
-        android:label="OggleBox"
+        android:label="OTB"
         android:icon="@drawable/ic_launcher"
         android:banner="@drawable/banner"
         android:usesCleartextTraffic="true"
