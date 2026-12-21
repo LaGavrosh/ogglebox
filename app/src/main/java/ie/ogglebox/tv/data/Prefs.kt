@@ -133,6 +133,29 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("surround", false)
         set(v) = sp.edit().putBoolean("surround", v).apply()
 
+    /** The viewer's own OMDb key, for IMDb / Rotten Tomatoes / Metacritic scores. */
+    var omdbKey: String?
+        get() = sp.getString("omdbKey", null)?.takeIf { it.isNotBlank() }
+        set(v) = sp.edit().putString("omdbKey", v?.trim()).apply()
+
+    /** The server's time zone, needed to ask for catch-up at the right time. */
+    var serverTz: String?
+        get() = sp.getString("serverTz", null)
+        set(v) = sp.edit().putString("serverTz", v).apply()
+
+    /** Where each series' intro ends (seconds), learnt from the first Skip intro. */
+    fun introEnd(seriesId: String): Int? = sp.getInt("intro.$seriesId", -1).takeIf { it > 0 }
+    fun setIntroEnd(seriesId: String, secs: Int) = sp.edit().putInt("intro.$seriesId", secs).apply()
+
+    /** Cached scores: "imdb|rotten|meta|epochDay" per title. */
+    fun scores(key: String): String? = sp.getString("score.$key", null)
+    fun setScores(key: String, v: String) = sp.edit().putString("score.$key", v).apply()
+
+    /** Artwork for the screensaver: "title\u0001url" lines. */
+    var dreamArt: List<Pair<String, String>>
+        get() = sp.getString("dreamArt", "").orEmpty().lines().mapNotNull { l -> l.split('\u0001').takeIf { it.size == 2 }?.let { it[0] to it[1] } }
+        set(v) = sp.edit().putString("dreamArt", v.take(60).joinToString("\n") { "${it.first.replace('\n', ' ')}\u0001${it.second}" }).apply()
+
     /** When the app was last put in the background, and the live channel that was on (or -1). */
     var leftAt: Long
         get() = sp.getLong("leftAt", 0L)

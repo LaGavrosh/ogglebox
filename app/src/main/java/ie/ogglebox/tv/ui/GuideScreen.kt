@@ -149,6 +149,7 @@ fun GuideScreen(vm: AppViewModel) {
             val live = p == null || (p.start <= nowSec && p.end > nowSec)
             OptionsSheet(vm, p?.title ?: c.name, (c.name + (p?.let { "  ·  ${hhmm(it.start)} – ${hhmm(it.end)}" } ?: "")), buildList<Pair<String, () -> Unit>> {
                 if (live) add("Watch now" to { vm.playChannel(c, channels) })
+                if (p != null && c.archiveDays > 0 && p.start < nowSec) add("↺  Watch from the start" to { vm.playChannel(c, channels); vm.watchFromStart(c, p) })
                 if (p != null && p.end > nowSec) add((if (live) "Record this" else "Record") to { vm.recordProgramme(c, p) })
                 if (p != null) add("Record the series" to { vm.recordSeries(c, p.title) })
                 add((if (c.streamId in vm.favourites) "Remove from My channels" else "Add to My channels") to { vm.toggleFavourite(c) })

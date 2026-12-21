@@ -315,7 +315,7 @@ fun ChannelCard(
                     modifier = Modifier.fillMaxWidth(0.62f).fillMaxHeight(0.46f))
                 else Text(name, style = T.Item.copy(fontWeight = FontWeight.ExtraBold), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(8.dp))
                 if (progress != null) ProgressBar(progress, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp), track = Color.White.copy(alpha = 0.1f))
-                if (quality != null) Text(quality, style = T.Caption.copy(fontSize = 8.sp, letterSpacing = 0.3.sp, color = if (quality == "4K" || quality == "FHD") P.Text else P.Faint),
+                if (quality != null) Text(quality, style = T.Caption.copy(fontSize = 8.sp, letterSpacing = 0.3.sp, color = if (quality.startsWith("4K") || quality.startsWith("FHD")) P.Text else P.Faint),
                     modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(3.dp)).padding(horizontal = 3.dp, vertical = 1.dp))
             }
         }

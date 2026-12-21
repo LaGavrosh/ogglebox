@@ -17,19 +17,35 @@ data class Account(val server: String, val username: String, val password: Strin
     fun liveUrl(streamId: Int, ext: String) = "$base/live/$u/$p/$streamId.$ext"
     fun movieUrl(streamId: Int, ext: String) = "$base/movie/$u/$p/$streamId.$ext"
     fun episodeUrl(episodeId: String, ext: String) = "$base/series/$u/$p/$episodeId.$ext"
+    /** Catch-up: the channel as it was from [startSec] (epoch seconds), for [minutes]. Times go in the server's time zone. */
+    fun timeshiftUrl(streamId: Int, startSec: Long, minutes: Int, zone: java.util.TimeZone): String {
+        val f = java.text.SimpleDateFormat("yyyy-MM-dd:HH-mm", java.util.Locale.US).apply { timeZone = zone }
+        return "$base/timeshift/$u/$p/${minutes.coerceAtLeast(1)}/${f.format(java.util.Date(startSec * 1000))}/$streamId.ts"
+    }
 }
 
-data class UserInfo(val active: Boolean, val status: String, val expires: Long?, val maxConnections: Int)
+data class UserInfo(val active: Boolean, val status: String, val expires: Long?, val maxConnections: Int, val timezone: String? = null)
 data class Category(val id: String, val name: String)
 
 data class Channel(
     val streamId: Int, val num: Int, val name: String, val icon: String?, val categoryId: String?,
     val quality: String? = null, val qrank: Int = 2,
-)
+    /** Days of catch-up the provider keeps for this channel (0 = none). */
+    val archiveDays: Int = 0,
+) {
+    /** The little tag on a channel tile: its quality, plus ↺ when you can rewind it. */
+    val badge: String? get() = listOfNotNull(quality, if (archiveDays > 0) "↺" else null).joinToString(" ").ifBlank { null }
+}
 
 data class Movie(val streamId: Int, val name: String, val poster: String?, val categoryId: String?, val ext: String, val rating: String?)
 
-data class Series(val seriesId: Int, val name: String, val cover: String?, val categoryId: String?, val plot: String?, val backdrop: String? = null, val year: String? = null, val rating: String? = null)
+data class Series(
+    val seriesId: Int, val name: String, val cover: String?, val categoryId: String?, val plot: String?, val backdrop: String? = null,
+    val year: String? = null, val rating: String? = null, val genre: String? = null, val trailer: String? = null,
+)
+
+/** A film's details page. */
+data class MovieInfo(val plot: String?, val year: String?, val genre: String?, val runtime: String?, val backdrop: String?, val trailer: String?, val director: String?, val cast: String?)
 
 data class Episode(
     val id: String, val season: Int, val number: Int, val title: String, val ext: String,
@@ -39,7 +55,7 @@ data class Episode(
 data class SeriesInfo(val series: Series, val seasons: Map<Int, List<Episode>>)
 
 /** Times are epoch seconds. */
-data class Programme(val title: String, val description: String, val start: Long, val end: Long) {
+data class Programme(val title: String, val description: String, val start: Long, val end: Long, val archived: Boolean = false) {
     fun progress(nowSec: Long): Float =
         if (end <= start) 0f else ((nowSec - start).toFloat() / (end - start)).coerceIn(0f, 1f)
 }
@@ -83,6 +99,7 @@ object Xtream {
             status = status,
             expires = u.optString("exp_date").toLongOrNull(),
             maxConnections = u.optString("max_connections").toIntOrNull() ?: 1,
+            timezone = json.optJSONObject("server_info")?.str("timezone"),
         )
     }
 
@@ -105,7 +122,8 @@ object Xtream {
             (0 until a.length()).mapNotNull { i ->
                 val o = a.optJSONObject(i) ?: return@mapNotNull null
                 val id = o.optString("stream_id").toIntOrNull() ?: return@mapNotNull null
-                Channel(id, o.optString("num").toIntOrNull() ?: (i + 1), o.optString("name").trim(), o.url("stream_icon"), o.str("category_id"))
+                Channel(id, o.optString("num").toIntOrNull() ?: (i + 1), o.optString("name").trim(), o.url("stream_icon"), o.str("category_id"),
+                    archiveDays = if (o.optString("tv_archive") == "1") (o.optString("tv_archive_duration").toIntOrNull() ?: 1).coerceAtLeast(1) else 0)
             }.distinctBy { it.streamId }
         }
     }
@@ -147,6 +165,9 @@ object Xtream {
             cover = info?.url("cover") ?: s.cover,
             plot = info?.str("plot") ?: s.plot,
             backdrop = info?.optJSONArray("backdrop_path")?.optString(0)?.takeIf { it.startsWith("http") } ?: s.backdrop,
+            year = s.year ?: (info?.str("releaseDate") ?: info?.str("release_date"))?.take(4),
+            genre = info?.str("genre"),
+            trailer = info?.str("youtube_trailer"),
         )
         val seasons = sortedMapOf<Int, List<Episode>>()
         val eps = json.optJSONObject("episodes")
@@ -173,6 +194,34 @@ object Xtream {
             }
         }
         return SeriesInfo(series, seasons)
+    }
+
+    suspend fun vodInfo(acc: Account, streamId: Int): MovieInfo? {
+        val json = try { JSONObject(get(acc, "&action=get_vod_info&vod_id=$streamId")) } catch (e: Exception) { return null }
+        val i = json.optJSONObject("info") ?: return null
+        val backdrop = i.optJSONArray("backdrop_path")?.optString(0)?.takeIf { it.startsWith("http") } ?: i.url("backdrop")
+        return MovieInfo(
+            plot = i.str("plot") ?: i.str("description"),
+            year = (i.str("releasedate") ?: i.str("release_date") ?: i.str("year"))?.take(4),
+            genre = i.str("genre"),
+            runtime = i.str("duration")?.let { d -> d.split(':').mapNotNull { it.toIntOrNull() }.let { p -> if (p.size >= 2) "${p[0]}h ${p[1]}m".removePrefix("0h ") else d } },
+            backdrop = backdrop,
+            trailer = i.str("youtube_trailer"),
+            director = i.str("director"),
+            cast = i.str("cast") ?: i.str("actors"),
+        )
+    }
+
+    /** The full guide for a catch-up channel, past programmes included (those still kept are marked archived). */
+    suspend fun archiveEpg(acc: Account, streamId: Int): List<Programme> {
+        val json = try { JSONObject(get(acc, "&action=get_simple_data_table&stream_id=$streamId")) } catch (e: Exception) { return emptyList() }
+        val a = json.optJSONArray("epg_listings") ?: return emptyList()
+        return (0 until a.length()).mapNotNull { i ->
+            val o = a.optJSONObject(i) ?: return@mapNotNull null
+            val start = o.optString("start_timestamp").toLongOrNull() ?: return@mapNotNull null
+            val end = o.optString("stop_timestamp").toLongOrNull() ?: return@mapNotNull null
+            Programme(b64(o.optString("title")), b64(o.optString("description")), start, end, o.optString("has_archive") == "1")
+        }.distinctBy { it.start }.sortedBy { it.start }
     }
 
     suspend fun shortEpg(acc: Account, streamId: Int, limit: Int = 4): List<Programme> {

@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import ie.ogglebox.tv.ALL_ID
 import ie.ogglebox.tv.AppViewModel
 import ie.ogglebox.tv.FAVOURITES_ID
+import ie.ogglebox.tv.data.Ratings
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
 /** Groups down the left. The current one is white; landing on one shows it. */
@@ -95,7 +97,7 @@ fun LiveScreen(vm: AppViewModel) {
                         val (now, _) = vm.nowNext(c)
                         ChannelCard(vm, c.name, c.icon, (if (c.streamId in vm.favourites) "★ " else "") + (now?.title ?: c.name),
                             now?.progress(System.currentTimeMillis() / 1000), { vm.playChannel(c, list) }, width = 124.dp,
-                            onFocused = { vm.loadEpg(c) }, onLongClick = { options = c.streamId }, quality = c.quality)
+                            onFocused = { vm.loadEpg(c) }, onLongClick = { options = c.streamId }, quality = c.badge)
                     }
                 }
             }
@@ -104,6 +106,7 @@ fun LiveScreen(vm: AppViewModel) {
     vm.channel(options)?.let { c ->
         OptionsSheet(vm, c.name, "Channel ${c.num}", buildList<Pair<String, () -> Unit>> {
             add("Watch" to { vm.playChannel(c, list) })
+            if (c.archiveDays > 0) vm.nowNext(c).first?.let { now -> add("↺  Watch \"${now.title}\" from the start" to { vm.playChannel(c, list); vm.watchFromStart(c, now) }) }
             vm.versionsOf(c).filter { it.streamId != c.streamId }.forEach { v -> add("Watch ${v.quality ?: "other"} version (${v.num})" to { vm.playChannel(v, list) }) }
             add((if (c.streamId in vm.favourites) "Remove from My channels" else "Add to My channels") to { vm.toggleFavourite(c) })
             add("Record what's on" to { vm.recordNow(c) })
@@ -123,7 +126,7 @@ fun FilmsScreen(vm: AppViewModel) {
             PosterGrid(vm, vm.vodCategories.firstOrNull { it.id == id }?.name ?: "Films", list == null,
                 list.orEmpty().map { m ->
                     val r = vm.resumes.firstOrNull { it.key == "movie:${m.streamId}" }
-                    Poster(m.name, m.poster, "movie:${m.streamId}", m.rating?.takeIf { it != "0" && it.isNotBlank() }?.let { "★ $it" }, r?.takeIf { !it.finished }?.progress) { vm.playMovie(m) }
+                    Poster(m.name, m.poster, "movie:${m.streamId}", m.rating?.takeIf { it != "0" && it.isNotBlank() }?.let { "★ $it" }, r?.takeIf { !it.finished }?.progress) { vm.openFilm(m) }
                 })
         }
     }
@@ -183,12 +186,15 @@ fun SeriesDetailScreen(vm: AppViewModel) {
             Column(Modifier.padding(horizontal = H_PAD.dp).width(440.dp)) {
                 Text("SERIES" + (info.series.year?.let { "  ·  $it" } ?: "") + "  ·  ${seasons.size} season${if (seasons.size == 1) "" else "s"}", style = T.Caption)
                 Text(info.series.name, style = T.Display, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                ScoresRow(vm, info.series.name, info.series.year, series = true, Modifier.padding(top = 10.dp))
                 info.series.plot?.let { Text(it, style = T.Body, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp)) }
-                upNext?.let { e ->
-                    val r = vm.resumes.firstOrNull { it.key == "ep:${e.id}" }
-                    Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    upNext?.let { e ->
+                        val r = vm.resumes.firstOrNull { it.key == "ep:${e.id}" }
                         Pill(if (r != null && !r.finished) "▶  Resume S${e.season} E${e.number}" else "▶  Play S${e.season} E${e.number}", { vm.playEpisode(info, e) }, vm = vm, primary = true)
                     }
+                    info.series.trailer?.let { t -> Pill("Trailer", { vm.playTrailer(ctx, t) }, vm = vm) }
                 }
             }
             if (seasons.isEmpty()) Box(Modifier.padding(start = H_PAD.dp, top = 16.dp)) { EyesLoader(56.dp) }
@@ -208,6 +214,62 @@ fun SeriesDetailScreen(vm: AppViewModel) {
                         focusRequester = if (e.id == upNext?.id) first else null)
                 }
             }
+        }
+    }
+}
+
+
+/** IMDb, Rotten Tomatoes and Metacritic scores, when the viewer has added an OMDb key. */
+@Composable
+fun ScoresRow(vm: AppViewModel, name: String, year: String?, series: Boolean, modifier: Modifier = Modifier) {
+    LaunchedEffect(name, year, vm.omdbKey) { vm.loadScores(name, year, series) }
+    val s = vm.scoresFor(name, year, series) ?: return
+    if (s.empty) return
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        s.imdb?.let { Score("IMDb", it, Color(0xFFF5C518), Color(0xFF111111)) }
+        s.rotten?.let { v ->
+            val fresh = (v.removeSuffix("%").toIntOrNull() ?: 0) >= 60
+            Score(if (fresh) "🍅" else "Rotten", v, if (fresh) Color(0xFFFA320A) else Color(0xFF0AC855), Color.White, label = "Rotten Tomatoes")
+        }
+        s.meta?.let { Score("Metacritic", it, Color(0xFF2B2B2B), Color.White) }
+    }
+}
+
+@Composable
+private fun Score(tag: String, value: String, bg: Color, fg: Color, label: String = tag) {
+    Row(Modifier.background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(8.dp)).padding(end = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(if (tag == "🍅") "RT" else tag.take(10), color = fg, fontFamily = P.Sans, fontWeight = FontWeight.ExtraBold, fontSize = 9.sp,
+            modifier = Modifier.background(bg, RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 4.dp))
+        Text(value, color = P.Text, fontFamily = P.Sans, fontWeight = FontWeight.Bold, fontSize = 11.sp, modifier = Modifier.padding(start = 7.dp))
+    }
+}
+
+/** A film's page: big artwork, scores, plot, Play / Resume and Trailer. */
+@Composable
+fun FilmDetailScreen(vm: AppViewModel) {
+    val m = vm.film ?: return
+    val info = vm.filmInfo
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val r = vm.resumes.firstOrNull { it.key == "movie:${m.streamId}" }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(m.streamId) { delay(200); runCatching { first.requestFocus() } }
+    val year = info?.year ?: Ratings.clean(m.name).second
+    Box(Modifier.fillMaxSize()) {
+        HeroArt(info?.backdrop ?: m.poster, info?.backdrop != null, Modifier.fillMaxWidth().height(400.dp))
+        Header(vm)
+        Column(Modifier.padding(start = H_PAD.dp, top = 96.dp).width(480.dp)) {
+            Text(listOfNotNull("FILM", year, info?.genre?.split(',')?.take(2)?.joinToString(" / ")?.trim(), info?.runtime).joinToString("  ·  "), style = T.Caption)
+            Text(Ratings.clean(m.name).first.ifBlank { m.name }, style = T.Display, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+            ScoresRow(vm, m.name, year, series = false, Modifier.padding(top = 10.dp))
+            (info?.plot)?.let { Text(it, style = T.Body, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp)) }
+            info?.director?.let { Text("Directed by $it", style = T.Small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp)) }
+            info?.cast?.let { Text("Starring ${it.split(',').take(4).joinToString(", ") { s -> s.trim() }}", style = T.Small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)) }
+            Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill(if (r != null && !r.finished) "▶  Resume · ${mins(r.durationMs - r.positionMs)} left" else "▶  Play", { vm.playMovie(m) }, vm = vm, primary = true, focusRequester = first)
+                if (r != null && !r.finished) Pill("Start again", { vm.removeResume(r.key); vm.playMovie(m) }, vm = vm)
+                info?.trailer?.let { t -> Pill("Trailer", { vm.playTrailer(ctx, t) }, vm = vm) }
+            }
+            if (info == null) Box(Modifier.padding(top = 16.dp)) { EyesLoader(44.dp) }
         }
     }
 }

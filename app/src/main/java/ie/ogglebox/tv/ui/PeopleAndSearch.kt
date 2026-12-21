@@ -206,7 +206,7 @@ fun SearchScreen(vm: AppViewModel) {
                 Shelf("Channels") {
                     items(ch, key = { it.streamId }) { c ->
                         val (now, _) = vm.nowNext(c)
-                        ChannelCard(vm, c.name, c.icon, now?.title, null, { vm.playChannel(c, ch) }, onFocused = { vm.loadEpg(c) }, quality = c.quality)
+                        ChannelCard(vm, c.name, c.icon, now?.title, null, { vm.playChannel(c, ch) }, onFocused = { vm.loadEpg(c) }, quality = c.badge)
                     }
                 }
             }
@@ -217,7 +217,7 @@ fun SearchScreen(vm: AppViewModel) {
                 Shelf("Films") {
                     items(mv, key = { it.streamId }) { m ->
                         val r = vm.resumes.firstOrNull { it.key == "movie:${m.streamId}" }
-                        ArtCard(vm, m.name, m.name, m.poster, r?.takeIf { !it.finished }?.progress, { vm.playMovie(m) }, width = 92.dp, height = 138.dp)
+                        ArtCard(vm, m.name, m.name, m.poster, r?.takeIf { !it.finished }?.progress, { vm.openFilm(m) }, width = 92.dp, height = 138.dp)
                     }
                 }
             }

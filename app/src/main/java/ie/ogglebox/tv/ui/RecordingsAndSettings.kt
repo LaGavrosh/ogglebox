@@ -98,6 +98,7 @@ fun RecordingsScreen(vm: AppViewModel) {
 fun SettingsScreen(vm: AppViewModel) {
     val all = vm.categoriesAll
     var renaming by remember { mutableStateOf<Category?>(null) }
+    var editingKey by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (!vm.updateChecked) vm.checkUpdate() }
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
@@ -127,6 +128,20 @@ fun SettingsScreen(vm: AppViewModel) {
                 item { Group("Sound") }
                 item { MenuRow(vm, "Surround passthrough", { vm.changeSurround(!vm.surround) }, trailing = if (vm.surround) "On" else "Off") }
                 item { Text(if (vm.surround) "Dolby goes straight to your amplifier. Use the amplifier's own volume." else "The Shield decodes all sound, so the volume buttons always work. Turn on only if you have a surround amplifier.", style = T.Small) }
+
+                item { Group("Ratings") }
+                item { MenuRow(vm, "OMDb key", { editingKey = true }, trailing = if (vm.omdbKey != null) "Added" else "Add") }
+                item { Text("Shows IMDb, Rotten Tomatoes and Metacritic scores on films and series. Get a free key at omdbapi.com/apikey.aspx and type it here.", style = T.Small) }
+
+                item { Group("Screensaver") }
+                item {
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    MenuRow(vm, "Use the OTB screensaver", {
+                        runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_DREAM_SETTINGS)) }
+                            .onFailure { vm.toast = "Open the Shield's Settings › Device Preferences › Screen saver and pick OTB." }
+                    }, trailing = "Open")
+                }
+                item { Text("Artwork from your films and series, with the telly drifting by. Pick OTB under Screen saver.", style = T.Small) }
 
                 item { Group("Home") }
                 item { MenuRow(vm, "Continue watching", { vm.changeShowContinue(!vm.showContinueRow) }, trailing = if (vm.showContinueRow) "Shown" else "Hidden") }
@@ -159,11 +174,15 @@ fun SettingsScreen(vm: AppViewModel) {
         }
     }
     renaming?.let { c -> RenameSheet(vm, "Rename group", c.name) { name -> vm.renameGroup(c.id, name); renaming = null } }
+    if (editingKey) RenameSheet(vm, "OMDb key", vm.omdbKey ?: "", "The key from your OMDb email, e.g. 1a2b3c4d. Leave it empty to turn scores off.", 40) { k ->
+        if (k != (vm.omdbKey ?: "")) vm.changeOmdbKey(k)
+        editingKey = false
+    }
     }
 }
 
 @Composable
-fun RenameSheet(vm: AppViewModel, title: String, initial: String, onSave: (String) -> Unit) {
+fun RenameSheet(vm: AppViewModel, title: String, initial: String, hint: String = "Leave it empty to go back to the tidied-up name.", max: Int = 30, onSave: (String) -> Unit) {
     var name by remember { mutableStateOf(initial) }
     val f = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(80); runCatching { f.requestFocus() } }
@@ -171,9 +190,9 @@ fun RenameSheet(vm: AppViewModel, title: String, initial: String, onSave: (Strin
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
         Column(Modifier.width(320.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xF21A1A21)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(title, style = T.Title.copy(fontSize = 17.sp))
-            Text("Leave it empty to go back to the tidied-up name.", style = T.Small)
+            Text(hint, style = T.Small)
             androidx.compose.material3.OutlinedTextField(
-                name, { name = it.take(30) }, singleLine = true, textStyle = T.Item.copy(fontSize = 14.sp), shape = RoundedCornerShape(10.dp),
+                name, { name = it.take(max) }, singleLine = true, textStyle = T.Item.copy(fontSize = 14.sp), shape = RoundedCornerShape(10.dp),
                 colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
                     focusedTextColor = P.Text, unfocusedTextColor = P.Text, focusedBorderColor = Color.White,
                     unfocusedBorderColor = Color.White.copy(alpha = 0.15f), cursorColor = Color.White,

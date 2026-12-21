@@ -85,14 +85,46 @@ fun PlayerScreen(vm: AppViewModel) {
     var tracksTick by remember { mutableIntStateOf(0) }
     var showList by remember { mutableStateOf(false) }
     var poke by remember { mutableIntStateOf(0) }
+    var upNextCount by remember { mutableIntStateOf(10) }
     var pos by remember { mutableLongStateOf(0L) }
     var dur by remember { mutableLongStateOf(0L) }
     val root = remember { FocusRequester() }
+    val ch = item.channel
+    val catchup = live && (ch?.archiveDays ?: 0) > 0
+    // Catch-up: when set, we're watching the channel as it was from shift.first (epoch secs), for shift.second minutes.
+    var shift by remember(item.key) { mutableStateOf<Pair<Long, Int>?>(null) }
+    var pausedAt by remember(item.key) { mutableStateOf<Long?>(null) }
+    var showCatchup by remember { mutableStateOf(false) }
+    fun nowSec() = System.currentTimeMillis() / 1000
+    fun liveTime(): Long = shift?.let { it.first + player.currentPosition / 1000 } ?: nowSec()
+    fun jumpTo(sec: Long) {
+        if (!catchup) { vm.toast = "This channel can't rewind, so it's back to live."; return }
+        val target = sec.coerceAtMost(nowSec())
+        if (nowSec() - target < 15) { shift = null; vm.toast = "Back to live" }
+        else shift = target to ((nowSec() - target) / 60 + 120).toInt()
+    }
+    // Up next and Skip intro (series)
+    var upNextGone by remember(item.key) { mutableStateOf(false) }
+    var skipDone by remember(item.key) { mutableStateOf(false) }
+    var learnTarget by remember(item.key) { mutableLongStateOf(-1L) }
+    var learnUntil by remember(item.key) { mutableLongStateOf(0L) }
+    val introEnd = remember(item.key) { if (item.kind == "episode") vm.introEnd(item) else null }
+    val showUpNext = !live && item.next != null && dur > 120_000 && dur - pos in 1..30_000 && !upNextGone
+    val showSkip = item.kind == "episode" && !skipDone && pos in 3_000..240_000 && (introEnd == null || pos < introEnd * 1000L - 3_000)
+    fun skipIntro() {
+        val to = (introEnd?.times(1000L)) ?: (player.currentPosition + 80_000)
+        player.seekTo(to); skipDone = true
+        learnTarget = to; learnUntil = System.currentTimeMillis() + 20_000
+        if (introEnd == null) vm.toast = "Skipped 80 seconds. Nudge with ◀ ▶ if it's off, and OTB will remember for this series."
+    }
+    fun nudged() { if (System.currentTimeMillis() < learnUntil) { learnTarget = player.currentPosition; learnUntil = System.currentTimeMillis() + 15_000 } }
 
     fun save() { if (!live) vm.savePosition(item, player.currentPosition, player.duration.coerceAtLeast(0)) }
 
-    LaunchedEffect(item.key, hls) {
-        val url = if (live && item.channel != null) vm.liveUrlFor(item.channel, hls) else item.url
+    LaunchedEffect(vm.catchupRequest) { vm.catchupRequest?.let { shift = it; vm.catchupRequest = null } }
+    LaunchedEffect(item.key, hls, shift) {
+        val sh = shift
+        val url = if (live && item.channel != null) { if (sh != null) vm.catchupUrl(item.channel, sh.first, sh.second) else vm.liveUrlFor(item.channel, hls) } else item.url
         player.setMediaItem(MediaItem.fromUri(url))
         player.prepare()
         if (!live && item.startMs > 0) player.seekTo(item.startMs)
@@ -102,6 +134,7 @@ fun PlayerScreen(vm: AppViewModel) {
     DisposableEffect(item.key) {
         val l = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
+                if (live && shift != null) { shift = null; vm.toast = "Catch-up isn't available for that time, so here's live."; return }
                 if (live && !hls) { hls = true } else {
                     val c = item.channel
                     val alt = c?.let { vm.alternative(it) }
@@ -116,6 +149,7 @@ fun PlayerScreen(vm: AppViewModel) {
                     failed = false
                     item.channel?.let { vm.channelWorked(it); vm.prefs.preferHls = hls }
                 }
+                if (state == Player.STATE_ENDED && live && shift != null) { shift = null; vm.toast = "Caught up: back to live" }
                 if (state == Player.STATE_ENDED && !live) {
                     vm.savePosition(item, player.duration, player.duration)
                     if (item.next != null) vm.playNext() else vm.back()
@@ -159,12 +193,19 @@ fun PlayerScreen(vm: AppViewModel) {
         onDispose { owner.lifecycle.removeObserver(obs) }
     }
 
+    LaunchedEffect(showUpNext) {
+        if (!showUpNext) return@LaunchedEffect
+        upNextCount = 10
+        while (upNextCount > 0) { delay(1000); upNextCount-- }
+        vm.savePosition(item, player.duration, player.duration); vm.playNext()
+    }
     LaunchedEffect(item.key) {
         var still = 0
         while (true) {
             pos = player.currentPosition; dur = player.duration.coerceAtLeast(0)
             if (paused) { still++; if (still > 30) vm.mood = Mood.Sleepy } else { still = 0; if (vm.mood == Mood.Sleepy) vm.mood = Mood.Normal }
             if (!live && still == 0 && pos > 0 && (pos / 1000) % 10 == 0L) save()
+            if (learnTarget > 0 && System.currentTimeMillis() > learnUntil) { vm.learnIntro(item, (learnTarget / 1000).toInt()); learnTarget = -1 }
             delay(1000)
         }
     }
@@ -181,6 +222,7 @@ fun PlayerScreen(vm: AppViewModel) {
         when {
             showList -> showList = false
             showOptions -> showOptions = false
+            showUpNext -> upNextGone = true
             else -> { save(); vm.back() }
         }
     }
@@ -193,6 +235,16 @@ fun PlayerScreen(vm: AppViewModel) {
                 val k = e.key.nativeKeyCode
                 if (k == AKey.KEYCODE_DPAD_DOWN || k == AKey.KEYCODE_MENU || k == AKey.KEYCODE_CAPTIONS) { showInfo = true; showOptions = true; return@onKeyEvent true }
                 if (live) when (k) {
+                    AKey.KEYCODE_MEDIA_PLAY_PAUSE, AKey.KEYCODE_MEDIA_PAUSE, AKey.KEYCODE_MEDIA_PLAY -> {
+                        if (player.isPlaying && k != AKey.KEYCODE_MEDIA_PLAY) { player.pause(); pausedAt = liveTime() }
+                        else if (pausedAt != null) {
+                            val p = pausedAt!!; pausedAt = null
+                            if (shift != null) player.play() else if (catchup) jumpTo(p) else { player.seekToDefaultPosition(); player.play(); vm.toast = "This channel can't pause live TV, so it's back to live." }
+                        } else player.play()
+                        showInfo = true; poke++; true
+                    }
+                    AKey.KEYCODE_MEDIA_REWIND -> { jumpTo(liveTime() - 30); showInfo = true; poke++; true }
+                    AKey.KEYCODE_MEDIA_FAST_FORWARD -> { if (shift != null) jumpTo(liveTime() + 30); showInfo = true; poke++; true }
                     AKey.KEYCODE_CHANNEL_UP -> { vm.zap(+1); true }
                     AKey.KEYCODE_CHANNEL_DOWN -> { vm.zap(-1); true }
                     AKey.KEYCODE_DPAD_LEFT -> { showList = true; true }
@@ -202,12 +254,18 @@ fun PlayerScreen(vm: AppViewModel) {
                     else -> false
                 } else when (k) {
                     AKey.KEYCODE_DPAD_CENTER, AKey.KEYCODE_ENTER, AKey.KEYCODE_NUMPAD_ENTER, AKey.KEYCODE_MEDIA_PLAY_PAUSE, AKey.KEYCODE_SPACE -> {
-                        if (player.isPlaying) player.pause() else player.play(); showInfo = true; poke++; true
+                        val ok = k != AKey.KEYCODE_MEDIA_PLAY_PAUSE && k != AKey.KEYCODE_SPACE
+                        when {
+                            ok && showUpNext -> { vm.savePosition(item, player.duration, player.duration); vm.playNext() }
+                            ok && showSkip -> skipIntro()
+                            else -> { if (player.isPlaying) player.pause() else player.play(); showInfo = true; poke++ }
+                        }
+                        true
                     }
                     AKey.KEYCODE_MEDIA_PLAY -> { player.play(); true }
                     AKey.KEYCODE_MEDIA_PAUSE -> { player.pause(); showInfo = true; true }
-                    AKey.KEYCODE_DPAD_LEFT, AKey.KEYCODE_MEDIA_REWIND -> { player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0)); showInfo = true; poke++; true }
-                    AKey.KEYCODE_DPAD_RIGHT, AKey.KEYCODE_MEDIA_FAST_FORWARD -> { player.seekTo(player.currentPosition + 30_000); showInfo = true; poke++; true }
+                    AKey.KEYCODE_DPAD_LEFT, AKey.KEYCODE_MEDIA_REWIND -> { player.seekTo((player.currentPosition - (if (learnTarget > 0) 5_000 else 10_000)).coerceAtLeast(0)); nudged(); showInfo = true; poke++; true }
+                    AKey.KEYCODE_DPAD_RIGHT, AKey.KEYCODE_MEDIA_FAST_FORWARD -> { player.seekTo(player.currentPosition + (if (learnTarget > 0) 5_000 else 30_000)); nudged(); showInfo = true; poke++; true }
                     AKey.KEYCODE_DPAD_UP, AKey.KEYCODE_INFO -> { showInfo = !showInfo; poke++; true }
                     else -> false
                 }
@@ -242,9 +300,36 @@ fun PlayerScreen(vm: AppViewModel) {
         }
 
         AnimatedVisibility(showInfo || showList || showOptions || paused, enter = fadeIn(), exit = fadeOut()) {
-            if (live) LiveInfo(vm, item) else VodInfo(item, pos, dur, paused)
+            if (live) LiveInfo(vm, item, shift?.let { (nowSec() - it.first - pos / 1000).coerceAtLeast(0) }, catchup) else VodInfo(item, pos, dur, paused)
         }
-        if (showOptions) PlayerOptions(vm, player, item, tracksTick) { showOptions = false }
+        if (showSkip && !showOptions) {
+            Row(Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = if (showInfo || paused) 150.dp else 48.dp)
+                .background(Color.White, RoundedCornerShape(50)).padding(horizontal = 18.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Skip intro", color = P.Ink, fontFamily = P.Sans, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                Text("  OK", color = P.Ink.copy(alpha = 0.5f), fontFamily = P.Sans, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+            }
+        }
+        if (showUpNext && !showOptions) item.next?.let { n -> UpNextCard(n, upNextCount, Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = if (showInfo || paused) 150.dp else 48.dp)) }
+        if (showOptions) PlayerOptions(vm, player, item, tracksTick, extra = if (!live || ch == null) emptyList() else buildList {
+            if (catchup) {
+                val (now, _) = vm.nowNext(ch)
+                if (now != null) add(Triple("↺  Start over", now.title, { jumpTo(now.start) }))
+                add(Triple("Back 30 seconds", null, { jumpTo(liveTime() - 30) }))
+                add(Triple("Catch up on earlier shows", "${ch.archiveDays} day${if (ch.archiveDays == 1) "" else "s"}", { vm.loadArchive(ch); showCatchup = true }))
+                if (shift != null) add(Triple("●  Back to live", null, { shift = null }))
+            }
+            if (player.isPlaying) add(Triple("Pause", null, { player.pause(); pausedAt = liveTime() }))
+            else if (pausedAt != null) add(Triple("Resume", null, {
+                val p = pausedAt!!; pausedAt = null
+                if (shift != null) player.play() else if (catchup) jumpTo(p) else { player.seekToDefaultPosition(); player.play() }
+            }))
+        }) { showOptions = false }
+        if (showCatchup && ch != null) {
+            val past = vm.archive[ch.streamId].orEmpty().filter { it.archived && it.start < nowSec() - 60 }.sortedByDescending { it.start }.take(60)
+            val day = java.text.SimpleDateFormat("EEE", java.util.Locale.getDefault())
+            OptionsSheet(vm, "Catch up · ${ch.name}", if (vm.archive[ch.streamId] == null) "Loading the last ${ch.archiveDays} days…" else if (past.isEmpty()) "Nothing to catch up on yet" else "Pick a show to watch from the start",
+                past.map { p -> "${day.format(java.util.Date(p.start * 1000))} ${hhmm(p.start)}   ${p.title}" to { showCatchup = false; jumpTo(p.start) } }) { showCatchup = false }
+        }
         AnimatedVisibility(showList, enter = slideInHorizontally { -it } + fadeIn(), exit = slideOutHorizontally { -it } + fadeOut()) {
             ChannelList(vm) { showList = false }
         }
@@ -264,15 +349,17 @@ private fun InfoShell(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun LiveInfo(vm: AppViewModel, item: Playable) {
+private fun LiveInfo(vm: AppViewModel, item: Playable, behind: Long?, catchup: Boolean) {
     val ch = item.channel ?: return
     val (now, next) = vm.nowNext(ch)
     val nowSec = System.currentTimeMillis() / 1000
     InfoShell {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(44.dp, 26.dp).glass(false, RoundedCornerShape(8.dp))) { Art(ch.icon, ch.name, Modifier.fillMaxSize().padding(3.dp), ContentScale.Fit) }
-            Text("LIVE", color = Color.White, fontFamily = P.Sans, fontWeight = FontWeight.ExtraBold, fontSize = 10.sp,
-                modifier = Modifier.background(P.Red, RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 3.dp))
+            Text(if (behind == null) "LIVE" else "−" + clock(behind * 1000), color = Color.White, fontFamily = P.Sans, fontWeight = FontWeight.ExtraBold, fontSize = 10.sp,
+                modifier = Modifier.background(if (behind == null) P.Red else Color.White.copy(alpha = 0.22f), RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 3.dp))
+            if (catchup) Text("↺ CATCH-UP", color = P.Sub, fontFamily = P.Sans, fontWeight = FontWeight.ExtraBold, fontSize = 9.sp,
+                modifier = Modifier.background(Color.White.copy(alpha = 0.1f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 3.dp))
             Text("${ch.num}  ${ch.name}" + (ch.quality?.let { "  ·  $it" } ?: "") + vm.categoryName(ch.categoryId).let { if (it.isBlank()) "" else "  ·  $it" },
                 color = P.Sub, fontFamily = P.Sans, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -285,7 +372,7 @@ private fun LiveInfo(vm: AppViewModel, item: Playable) {
         }
         Text(line, color = P.Sub, fontFamily = P.Sans, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
         if (now != null) ProgressBar(now.progress(nowSec), Modifier.padding(top = 14.dp).fillMaxWidth().height(5.dp), color = P.Red)
-        Text("◀ channel list    ▼ options: audio, subtitles, record    CH +/− change channel", color = P.Faint, fontFamily = P.Sans, fontSize = 11.sp, modifier = Modifier.padding(top = 14.dp))
+        Text(if (catchup) "◀ channels    ▼ options    ⏯ pause    ⏪ ⏩ 30 seconds    CH +/− change channel" else "◀ channel list    ▼ options: audio, subtitles, record    CH +/− change channel", color = P.Faint, fontFamily = P.Sans, fontSize = 11.sp, modifier = Modifier.padding(top = 14.dp))
     }
 }
 
@@ -349,6 +436,20 @@ private fun ChannelList(vm: AppViewModel, onClose: () -> Unit) {
                     }
                 }
             }
+        }
+    }
+}
+
+
+@Composable
+private fun UpNextCard(n: Playable, count: Int, modifier: Modifier) {
+    Row(modifier.width(360.dp).glass(false, RoundedCornerShape(18.dp)).background(Color(0xE612121A), RoundedCornerShape(18.dp)).padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(112.dp, 63.dp).background(P.Card, RoundedCornerShape(10.dp))) { Art(n.image, n.title, Modifier.fillMaxSize(), ContentScale.Crop) }
+        Column(Modifier.weight(1f)) {
+            Text("UP NEXT · $count", color = Brand.Tango, fontFamily = P.Sans, fontWeight = FontWeight.ExtraBold, fontSize = 10.sp)
+            Text(n.subtitle, color = P.Text, fontFamily = P.Sans, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text("OK play now  ·  Back keep watching", color = P.Faint, fontFamily = P.Sans, fontSize = 10.sp, modifier = Modifier.padding(top = 3.dp))
         }
     }
 }

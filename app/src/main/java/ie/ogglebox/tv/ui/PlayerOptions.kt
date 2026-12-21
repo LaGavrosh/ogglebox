@@ -104,7 +104,7 @@ private class Row(val label: String, val trailing: String?, val action: () -> Un
 
 /** The ▼ panel in the player: audio, subtitles, version, and record/favourite/multiview for live TV. */
 @Composable
-fun PlayerOptions(vm: AppViewModel, player: Player, item: Playable, tracksTick: Int, onClose: () -> Unit) {
+fun PlayerOptions(vm: AppViewModel, player: Player, item: Playable, tracksTick: Int, extra: List<Triple<String, String?, () -> Unit>> = emptyList(), onClose: () -> Unit) {
     var page by remember { mutableStateOf("main") }
 
     @Suppress("UNUSED_EXPRESSION") tracksTick // recompose when tracks change
@@ -132,6 +132,7 @@ fun PlayerOptions(vm: AppViewModel, player: Player, item: Playable, tracksTick: 
             }
         }
         else -> buildList {
+            extra.forEach { (label, trailing, act) -> add(Row(label, trailing) { act(); onClose() }) }
             val a = audio.firstOrNull { it.selected }
             add(Row("Audio", a?.let { it.name + (if (it.detail.isNotBlank()) "  ·  ${it.detail}" else "") } ?: if (audio.isEmpty()) "None" else "Not playing") { if (audio.isNotEmpty()) page = "audio" })
             val s = subs.firstOrNull { it.selected }?.takeIf { !textOff }

@@ -24,6 +24,7 @@ import ie.ogglebox.tv.rec.SeriesWorker
 import ie.ogglebox.tv.rec.Scheduler
 import ie.ogglebox.tv.rec.createRecordingChannel
 import ie.ogglebox.tv.ui.FilmsScreen
+import ie.ogglebox.tv.ui.FilmDetailScreen
 import ie.ogglebox.tv.ui.HomeScreen
 import ie.ogglebox.tv.ui.IntroScreen
 import ie.ogglebox.tv.ui.LiveScreen
@@ -110,6 +111,7 @@ fun OggleBoxApp(vm: AppViewModel = viewModel()) {
                 Screen.Films -> FilmsScreen(vm)
                 Screen.Series -> SeriesScreen(vm)
                 Screen.SeriesDetail -> SeriesDetailScreen(vm)
+                Screen.FilmDetail -> FilmDetailScreen(vm)
                 Screen.Player -> PlayerScreen(vm)
                 Screen.Multiview -> MultiviewScreen(vm)
                 Screen.Recordings -> RecordingsScreen(vm)

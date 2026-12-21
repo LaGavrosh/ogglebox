@@ -14,6 +14,9 @@ import ie.ogglebox.tv.data.Category
 import ie.ogglebox.tv.data.Channel
 import ie.ogglebox.tv.data.Episode
 import ie.ogglebox.tv.data.Movie
+import ie.ogglebox.tv.data.MovieInfo
+import ie.ogglebox.tv.data.Ratings
+import ie.ogglebox.tv.data.Scores
 import ie.ogglebox.tv.data.Names
 import ie.ogglebox.tv.data.Prefs
 import ie.ogglebox.tv.data.Profile
@@ -38,7 +41,7 @@ import java.io.File
 import java.io.IOException
 import java.util.UUID
 
-enum class Screen { Intro, Login, Profiles, Search, Home, Live, Guide, Films, Series, SeriesDetail, Player, Multiview, Recordings, Settings }
+enum class Screen { Intro, Login, Profiles, Search, Home, Live, Guide, Films, Series, SeriesDetail, FilmDetail, Player, Multiview, Recordings, Settings }
 enum class Mood { Normal, Sleepy, SideEye }
 
 /** Anything the player can play. */
@@ -252,7 +255,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val info = Xtream.login(acc)
                 if (!info.active) throw XtreamException("This account is ${info.status.lowercase()}.")
-                userInfo = info; prefs.maxConnections = info.maxConnections
+                userInfo = info; prefs.maxConnections = info.maxConnections; info.timezone?.let { prefs.serverTz = it }
                 prefs.account = acc; account = acc
                 loadLive(acc)
                 stack.clear(); stack.add(afterSignIn())
@@ -265,7 +268,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             loading = true; error = null
             try {
-                runCatching { Xtream.login(acc) }.getOrNull()?.let { userInfo = it; prefs.maxConnections = it.maxConnections }
+                runCatching { Xtream.login(acc) }.getOrNull()?.let { userInfo = it; prefs.maxConnections = it.maxConnections; it.timezone?.let { z -> prefs.serverTz = z } }
                 loadLive(acc)
                 if (resumeChannel > 0 && screen == Screen.Home) byId[resumeChannel]?.let { playChannel(it) }
             } catch (e: Exception) { error = friendly(e) } finally { loading = false }
@@ -312,6 +315,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (vodCategories.isEmpty()) vodCategories = Tidy.sort(Xtream.vodCategories(acc).map { it.copy(name = Names.group(it.name)) }, homeFirst)
                 vodCategories.firstOrNull()?.let { c -> homeFilmsTitle = c.name; homeFilms = (movies[c.id] ?: Xtream.movies(acc, c.id).also { movies[c.id] = it }).take(30) }
             }
+            // Artwork for the OTB screensaver: wide series backdrops first, then posters.
+            val art = homeSeries.mapNotNull { s -> (s.backdrop ?: s.cover)?.let { s.name to it } } + homeFilms.mapNotNull { m -> m.poster?.let { m.name to it } }
+            if (art.isNotEmpty()) prefs.dreamArt = art
         }
     }
 
@@ -481,6 +487,64 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun switchChannel(c: Channel) = tune(c)
     fun liveUrlFor(c: Channel, hls: Boolean): String = account?.liveUrl(c.streamId, if (hls) "m3u8" else "ts") ?: ""
+
+    // ---- Catch-up (pause, rewind, start over, past programmes) on channels the provider archives
+    val serverZone: java.util.TimeZone get() = prefs.serverTz?.let { java.util.TimeZone.getTimeZone(it) } ?: java.util.TimeZone.getDefault()
+    fun catchupUrl(c: Channel, fromSec: Long, minutes: Int): String = account?.timeshiftUrl(c.streamId, fromSec, minutes, serverZone) ?: ""
+    val archive = mutableStateMapOf<Int, List<Programme>>()
+    fun loadArchive(c: Channel) {
+        val acc = account ?: return
+        if (c.archiveDays <= 0) return
+        viewModelScope.launch { runCatching { Xtream.archiveEpg(acc, c.streamId) }.onSuccess { archive[c.streamId] = it } }
+    }
+    /** Ask the player to jump to a moment in a catch-up channel's past (epoch seconds), and how long to keep going. */
+    var catchupRequest by mutableStateOf<Pair<Long, Int>?>(null)
+    fun watchFromStart(c: Channel, p: Programme) {
+        val minutes = (((System.currentTimeMillis() / 1000) - p.start) / 60 + 5).toInt()
+        if (playing?.channel?.streamId != c.streamId || screen != Screen.Player) playChannel(c)
+        catchupRequest = p.start to minutes.coerceAtMost(((p.end - p.start) / 60 + 240).toInt())
+    }
+
+    // ---- Film details, ratings and trailers
+    var film by mutableStateOf<Movie?>(null); private set
+    var filmInfo by mutableStateOf<MovieInfo?>(null); private set
+    fun openFilm(m: Movie) {
+        film = m; filmInfo = null
+        go(Screen.FilmDetail)
+        val acc = account ?: return
+        viewModelScope.launch { filmInfo = runCatching { Xtream.vodInfo(acc, m.streamId) }.getOrNull() ?: MovieInfo(null, null, null, null, null, null, null, null) }
+    }
+    val scores = mutableStateMapOf<String, Scores>()
+    var omdbKey by mutableStateOf(prefs.omdbKey); private set
+    fun changeOmdbKey(v: String) { prefs.omdbKey = v; omdbKey = prefs.omdbKey; scores.clear() }
+    fun loadScores(name: String, year: String?, series: Boolean) {
+        val key = omdbKey ?: return
+        val id = (if (series) "s:" else "m:") + name.lowercase() + "|" + (year ?: "")
+        if (scores.containsKey(id)) return
+        val today = System.currentTimeMillis() / 86_400_000
+        prefs.scores(id)?.split('|')?.takeIf { it.size == 4 && today - (it[3].toLongOrNull() ?: 0) < 14 }?.let { p ->
+            scores[id] = Scores(p[0].ifBlank { null }, p[1].ifBlank { null }, p[2].ifBlank { null }); return
+        }
+        scores[id] = Scores(null, null, null)
+        viewModelScope.launch {
+            try {
+                val s = Ratings.lookup(key, name, year, series) ?: return@launch
+                scores[id] = s
+                prefs.setScores(id, listOf(s.imdb ?: "", s.rotten ?: "", s.meta ?: "", today.toString()).joinToString("|"))
+            } catch (e: XtreamException) { toast = e.message }
+              catch (_: Exception) { }
+        }
+    }
+    fun scoresFor(name: String, year: String?, series: Boolean): Scores? = scores[(if (series) "s:" else "m:") + name.lowercase() + "|" + (year ?: "")]
+    fun playTrailer(context: android.content.Context, youtube: String) {
+        val id = youtube.substringAfter("v=").substringAfterLast('/').substringBefore('&')
+        val app = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("vnd.youtube:$id"))
+        val web = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/watch?v=$id"))
+        runCatching { context.startActivity(app) }.recoverCatching { context.startActivity(web) }
+            .onFailure { toast = "Install the YouTube app to watch trailers." }
+    }
+    fun introEnd(item: Playable): Int? = item.ref.substringBefore('|').let { prefs.introEnd(it) }
+    fun learnIntro(item: Playable, secs: Int) { prefs.setIntroEnd(item.ref.substringBefore('|'), secs) }
 
     fun playMovie(m: Movie) {
         val acc = account ?: return

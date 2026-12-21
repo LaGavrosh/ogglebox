@@ -114,7 +114,7 @@ fun HomeScreen(vm: AppViewModel) {
                     Shelf(vm.homeFilmsTitle) {
                         itemsIndexed(vm.homeFilms, key = { _, m -> m.streamId }) { i, m ->
                             val r = vm.resumes.firstOrNull { it.key == "movie:${m.streamId}" }
-                            ArtCard(vm, m.name, null, m.poster, r?.takeIf { !it.finished }?.progress, { vm.playMovie(m) }, width = 96.dp, height = 144.dp,
+                            ArtCard(vm, m.name, null, m.poster, r?.takeIf { !it.finished }?.progress, { vm.openFilm(m) }, width = 96.dp, height = 144.dp,
                                 focusRequester = if (i == 0) f else null,
                                 onFocused = { vm.spotlight = Spotlight(m.name, m.rating?.takeIf { it != "0" && it.isNotBlank() }?.let { "★ $it" } ?: "Film", m.poster, null, "Film") })
                         }
@@ -157,7 +157,7 @@ fun ChannelShelf(vm: AppViewModel, title: String, list: List<Channel>, first: Fo
             val (now, next) = vm.nowNext(c)
             ChannelCard(
                 vm, c.name, c.icon, now?.title, now?.progress(System.currentTimeMillis() / 1000), { vm.playChannel(c, list) },
-                focusRequester = if (i == 0) first else null, quality = c.quality,
+                focusRequester = if (i == 0) first else null, quality = c.badge,
                 onFocused = {
                     vm.loadEpg(c)
                     vm.spotlight = Spotlight(
