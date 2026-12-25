@@ -115,7 +115,10 @@ private fun MultiTile(vm: AppViewModel, c: Channel, audio: Boolean) {
     var failed by remember(c.streamId) { mutableStateOf(false) }
     var loading by remember(c.streamId) { mutableStateOf(true) }
     val player = remember(c.streamId) { ie.ogglebox.tv.player.buildPlayer(context, vm.surround, handleFocus = false).apply { playWhenReady = true } }
-    DisposableEffect(player) { onDispose { player.release() } }
+    DisposableEffect(player) {
+        val boost = ie.ogglebox.tv.player.VolumeBoost(player, if (vm.surround) 0 else vm.volumeBoost)
+        onDispose { boost.release(); player.release() }
+    }
     LaunchedEffect(c.streamId, hls) { player.setMediaItem(MediaItem.fromUri(vm.liveUrlFor(c, hls))); player.prepare() }
     DisposableEffect(player) {
         val l = object : Player.Listener {

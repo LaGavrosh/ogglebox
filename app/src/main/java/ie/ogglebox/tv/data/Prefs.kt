@@ -143,6 +143,11 @@ class Prefs(context: Context) {
         get() = sp.getLong("lastPingDay", 0L)
         set(v) = sp.edit().putLong("lastPingDay", v).apply()
 
+    /** Extra loudness for OTB's sound, in millibels (1000 = +10 dB), so it matches Sky and the TV's own channels. */
+    var volumeBoost: Int
+        get() = sp.getInt("volumeBoost", 1000)
+        set(v) = sp.edit().putInt("volumeBoost", v).apply()
+
     /** The viewer's own OMDb key, for IMDb / Rotten Tomatoes / Metacritic scores. */
     var omdbKey: String?
         get() = sp.getString("omdbKey", null)?.takeIf { it.isNotBlank() }

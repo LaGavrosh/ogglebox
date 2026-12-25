@@ -37,11 +37,11 @@ data class Channel(
     val badge: String? get() = listOfNotNull(quality, if (archiveDays > 0) "↺" else null).joinToString(" ").ifBlank { null }
 }
 
-data class Movie(val streamId: Int, val name: String, val poster: String?, val categoryId: String?, val ext: String, val rating: String?)
+data class Movie(val streamId: Int, val name: String, val poster: String?, val categoryId: String?, val ext: String, val rating: String?, val year: String? = null, val added: Long = 0)
 
 data class Series(
     val seriesId: Int, val name: String, val cover: String?, val categoryId: String?, val plot: String?, val backdrop: String? = null,
-    val year: String? = null, val rating: String? = null, val genre: String? = null, val trailer: String? = null,
+    val year: String? = null, val rating: String? = null, val genre: String? = null, val trailer: String? = null, val added: Long = 0,
 )
 
 /** A film's details page. */
@@ -136,8 +136,11 @@ object Xtream {
             (0 until a.length()).mapNotNull { i ->
                 val o = a.optJSONObject(i) ?: return@mapNotNull null
                 val id = o.optString("stream_id").toIntOrNull() ?: return@mapNotNull null
-                Movie(id, o.optString("name").trim(), o.url("stream_icon"), o.str("category_id"),
-                    o.str("container_extension") ?: "mp4", o.str("rating"))
+                val name = o.optString("name").trim()
+                Movie(id, name, o.url("stream_icon"), o.str("category_id"),
+                    o.str("container_extension") ?: "mp4", o.str("rating")?.takeIf { it != "0" && it != "0.0" },
+                    year = (o.str("year") ?: o.str("release_date") ?: o.str("releasedate"))?.take(4)?.takeIf { it.all(Char::isDigit) } ?: Ratings.clean(name).second,
+                    added = o.optString("added").toLongOrNull() ?: 0)
             }.distinctBy { it.streamId }
         }
     }
@@ -151,7 +154,8 @@ object Xtream {
                 val id = o.optString("series_id").toIntOrNull() ?: return@mapNotNull null
                 Series(id, o.optString("name").trim(), o.url("cover"), o.str("category_id"), o.str("plot"),
                     o.optJSONArray("backdrop_path")?.optString(0)?.takeIf { it.startsWith("http") },
-                    (o.str("releaseDate") ?: o.str("release_date"))?.take(4), o.str("rating")?.takeIf { it != "0" })
+                    (o.str("releaseDate") ?: o.str("release_date"))?.take(4)?.takeIf { it.all(Char::isDigit) }, o.str("rating")?.takeIf { it != "0" && it != "0.0" },
+                    added = o.optString("last_modified").toLongOrNull() ?: 0)
             }.distinctBy { it.seriesId }
         }
     }

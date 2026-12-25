@@ -126,6 +126,12 @@ fun SettingsScreen(vm: AppViewModel) {
                 }
 
                 item { Group("Sound") }
+                item {
+                    val steps = listOf(0 to "Off", 500 to "+5 dB", 1000 to "+10 dB", 1500 to "+15 dB")
+                    val i = steps.indexOfFirst { it.first == vm.volumeBoost }.coerceAtLeast(0)
+                    MenuRow(vm, "Volume boost", { vm.changeVolumeBoost(steps[(i + 1) % steps.size].first) }, trailing = steps[i].second)
+                }
+                item { Text("TV channels come through quieter than Sky or the TV's own channels. The boost lifts OTB to match, with a limiter so loud bits don't distort. +10 dB suits most; press OK to change.", style = T.Small) }
                 item { MenuRow(vm, "Surround passthrough", { vm.changeSurround(!vm.surround) }, trailing = if (vm.surround) "On" else "Off") }
                 item { Text(if (vm.surround) "Dolby goes straight to your amplifier. Use the amplifier's own volume." else "The Shield decodes all sound, so the volume buttons always work. Turn on only if you have a surround amplifier.", style = T.Small) }
 

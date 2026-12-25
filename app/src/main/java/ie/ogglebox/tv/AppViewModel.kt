@@ -162,6 +162,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { ie.ogglebox.tv.data.Stats.hello(prefs, ie.ogglebox.tv.BuildConfig.VERSION_NAME) }
     }
     var shareStats by mutableStateOf(prefs.shareStats); private set
+    var volumeBoost by mutableStateOf(prefs.volumeBoost); private set
+    fun changeVolumeBoost(v: Int) { volumeBoost = v; prefs.volumeBoost = v }
+
+    // ---- Sorting films and series
+    var filmSort by mutableStateOf(0); private set
+    var seriesSort by mutableStateOf(0); private set
+    fun changeFilmSort(v: Int) { filmSort = v }
+    fun changeSeriesSort(v: Int) { seriesSort = v }
+    fun sortedMovies(list: List<Movie>): List<Movie> = when (filmSort) {
+        1 -> list.sortedByDescending { it.rating?.toFloatOrNull() ?: -1f }
+        2 -> list.sortedByDescending { it.year ?: "" }
+        3 -> list.sortedBy { Ratings.clean(it.name).first.lowercase() }
+        else -> list.sortedByDescending { it.added }
+    }
+    fun sortedSeries(list: List<Series>): List<Series> = when (seriesSort) {
+        1 -> list.sortedByDescending { it.rating?.toFloatOrNull() ?: -1f }
+        2 -> list.sortedByDescending { it.year ?: "" }
+        3 -> list.sortedBy { Ratings.clean(it.name).first.lowercase() }
+        else -> list.sortedByDescending { it.added }
+    }
     fun changeShareStats(v: Boolean) { shareStats = v; prefs.shareStats = v }
 
     /** Called when the app goes into the background. */
@@ -435,7 +455,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun selectFilmCategory(id: String) {
         filmCategory = id
         val acc = account ?: return
-        if (movies[id] == null) viewModelScope.launch { runCatching { Xtream.movies(acc, id) }.onSuccess { movies[id] = it } }
+        if (movies[id] == null) viewModelScope.launch {
+            if (id == ALL_ID) {
+                val shown = vodCategories.map { it.id }.toSet()
+                runCatching { allMovies ?: Xtream.movies(acc, null).also { allMovies = it } }.onSuccess { l -> movies[id] = l.filter { it.categoryId in shown } }
+            } else runCatching { Xtream.movies(acc, id) }.onSuccess { movies[id] = it }
+        }
     }
     fun openSeriesList() {
         go(Screen.Series)
@@ -450,7 +475,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun selectSeriesCategory(id: String) {
         seriesCategory = id
         val acc = account ?: return
-        if (seriesLists[id] == null) viewModelScope.launch { runCatching { Xtream.series(acc, id) }.onSuccess { seriesLists[id] = it } }
+        if (seriesLists[id] == null) viewModelScope.launch {
+            if (id == ALL_ID) {
+                val shown = seriesCategories.map { it.id }.toSet()
+                runCatching { allSeries ?: Xtream.series(acc, null).also { allSeries = it } }.onSuccess { l -> seriesLists[id] = l.filter { it.categoryId in shown } }
+            } else runCatching { Xtream.series(acc, id) }.onSuccess { seriesLists[id] = it }
+        }
     }
     fun openSeries(s: Series) {
         val acc = account ?: return

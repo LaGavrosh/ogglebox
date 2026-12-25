@@ -38,6 +38,7 @@ import ie.ogglebox.tv.ALL_ID
 import ie.ogglebox.tv.AppViewModel
 import ie.ogglebox.tv.FAVOURITES_ID
 import ie.ogglebox.tv.data.Ratings
+import ie.ogglebox.tv.data.Episode
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
@@ -122,12 +123,14 @@ fun FilmsScreen(vm: AppViewModel) {
     Column(Modifier.fillMaxSize()) {
         Header(vm)
         Row(Modifier.fillMaxSize().padding(top = 14.dp)) {
-            CategoryList(vm, vm.vodCategories.map { it.id to it.name }, id) { vm.selectFilmCategory(it) }
-            PosterGrid(vm, vm.vodCategories.firstOrNull { it.id == id }?.name ?: "Films", list == null,
-                list.orEmpty().map { m ->
+            CategoryList(vm, listOf(ie.ogglebox.tv.ALL_ID to "All films") + vm.vodCategories.map { it.id to it.name }, id) { vm.selectFilmCategory(it) }
+            val sorted = remember(list, vm.filmSort) { list?.let { vm.sortedMovies(it) } }
+            PosterGrid(vm, if (id == ie.ogglebox.tv.ALL_ID) "All films" else vm.vodCategories.firstOrNull { it.id == id }?.name ?: "Films", list == null,
+                sorted.orEmpty().map { m ->
                     val r = vm.resumes.firstOrNull { it.key == "movie:${m.streamId}" }
-                    Poster(m.name, m.poster, "movie:${m.streamId}", m.rating?.takeIf { it != "0" && it.isNotBlank() }?.let { "★ $it" }, r?.takeIf { !it.finished }?.progress) { vm.openFilm(m) }
-                })
+                    val meta = if (vm.filmSort == 2) m.year else m.rating?.let { "★ $it" } ?: m.year
+                    Poster(m.name, m.poster, "movie:${m.streamId}", meta, r?.takeIf { !it.finished }?.progress) { vm.openFilm(m) }
+                }, sort = vm.filmSort, onSort = { vm.changeFilmSort(it) })
         }
     }
 }
@@ -139,9 +142,13 @@ fun SeriesScreen(vm: AppViewModel) {
     Column(Modifier.fillMaxSize()) {
         Header(vm)
         Row(Modifier.fillMaxSize().padding(top = 14.dp)) {
-            CategoryList(vm, vm.seriesCategories.map { it.id to it.name }, id) { vm.selectSeriesCategory(it) }
-            PosterGrid(vm, vm.seriesCategories.firstOrNull { it.id == id }?.name ?: "Series", list == null,
-                list.orEmpty().map { s -> Poster(s.name, s.cover, "series:${s.seriesId}", s.year, null) { vm.openSeries(s) } })
+            CategoryList(vm, listOf(ie.ogglebox.tv.ALL_ID to "All series") + vm.seriesCategories.map { it.id to it.name }, id) { vm.selectSeriesCategory(it) }
+            val sorted = remember(list, vm.seriesSort) { list?.let { vm.sortedSeries(it) } }
+            PosterGrid(vm, if (id == ie.ogglebox.tv.ALL_ID) "All series" else vm.seriesCategories.firstOrNull { it.id == id }?.name ?: "Series", list == null,
+                sorted.orEmpty().map { s ->
+                    val meta = if (vm.seriesSort == 1) s.rating?.let { "★ $it" } ?: s.year else s.year
+                    Poster(s.name, s.cover, "series:${s.seriesId}", meta, null) { vm.openSeries(s) }
+                }, sort = vm.seriesSort, onSort = { vm.changeSeriesSort(it) })
         }
     }
 }
@@ -149,9 +156,14 @@ fun SeriesScreen(vm: AppViewModel) {
 data class Poster(val title: String, val image: String?, val key: String, val tag: String?, val progress: Float?, val onClick: () -> Unit)
 
 @Composable
-fun PosterGrid(vm: AppViewModel, title: String, loading: Boolean, posters: List<Poster>) {
+fun PosterGrid(vm: AppViewModel, title: String, loading: Boolean, posters: List<Poster>, sort: Int = -1, onSort: (Int) -> Unit = {}) {
     Column(Modifier.fillMaxSize()) {
         PageTitle(title, if (loading) null else posters.size)
+        if (sort >= 0) Row(Modifier.padding(start = 10.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("Recently added", "Top rated", "Newest", "A–Z").forEachIndexed { i, label ->
+                Pill(label, { onSort(i) }, vm = vm, selected = sort == i, small = true)
+            }
+        }
         if (loading) Box(Modifier.padding(start = 10.dp, top = 16.dp)) { EyesLoader(64.dp) }
         LazyVerticalGrid(
             columns = GridCells.Fixed(7),
@@ -175,6 +187,7 @@ fun SeriesDetailScreen(vm: AppViewModel) {
         season = last?.ref?.split('|')?.getOrNull(3)?.toIntOrNull()?.takeIf { it in seasons } ?: seasons.firstOrNull() ?: 0
     }
     val first = remember { FocusRequester() }
+    var focusedEp by remember(info.series.seriesId) { mutableStateOf<Episode?>(null) }
     val eps = info.seasons[season].orEmpty()
     val upNext = eps.firstOrNull { ep -> vm.resumes.none { it.key == "ep:${ep.id}" && it.finished } } ?: eps.firstOrNull()
     LaunchedEffect(eps.size, season) { delay(200); runCatching { first.requestFocus() } }
@@ -187,7 +200,8 @@ fun SeriesDetailScreen(vm: AppViewModel) {
                 Text("SERIES" + (info.series.year?.let { "  ·  $it" } ?: "") + "  ·  ${seasons.size} season${if (seasons.size == 1) "" else "s"}", style = T.Caption)
                 Text(info.series.name, style = T.Display, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                 ScoresRow(vm, info.series.name, info.series.year, series = true, Modifier.padding(top = 10.dp))
-                info.series.plot?.let { Text(it, style = T.Body, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp)) }
+                info.series.plot?.let { Text(it, style = T.Body, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp)) }
+                    ?: if (seasons.isNotEmpty()) Text("No description from your provider for this one.", style = T.Small, modifier = Modifier.padding(top = 8.dp)) else Unit
                 val ctx = androidx.compose.ui.platform.LocalContext.current
                 Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     upNext?.let { e ->
@@ -211,7 +225,13 @@ fun SeriesDetailScreen(vm: AppViewModel) {
                     }
                     ArtCard(vm, e.title.ifBlank { "Episode ${e.number}" }, meta, e.image ?: info.series.backdrop ?: info.series.cover, r?.takeIf { !it.finished }?.progress,
                         { vm.playEpisode(info, e) }, width = 168.dp, height = 94.dp,
-                        focusRequester = if (e.id == upNext?.id) first else null)
+                        focusRequester = if (e.id == upNext?.id) first else null, onFocused = { focusedEp = e })
+                }
+            }
+            focusedEp?.takeIf { it.season == season }?.let { e ->
+                Column(Modifier.padding(horizontal = H_PAD.dp).width(620.dp)) {
+                    Text("S${e.season} E${e.number}  ·  " + e.title.ifBlank { "Episode ${e.number}" } + (e.durationSecs?.let { "  ·  ${it / 60} min" } ?: ""), style = T.Item, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    e.plot?.let { Text(it, style = T.Small, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)) }
                 }
             }
         }

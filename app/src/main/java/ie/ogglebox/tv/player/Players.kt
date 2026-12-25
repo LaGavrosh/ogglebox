@@ -39,3 +39,28 @@ fun buildPlayer(context: Context, passthrough: Boolean, handleFocus: Boolean = t
         .build()
         .apply { volume = 1f }
 }
+
+
+/**
+ * Makes OTB's sound louder without distortion (Android's loudness enhancer: gain plus a limiter), so it sits at
+ * the same level as Sky or the TV's own channels. Decoded TV sound, Dolby especially, comes out much quieter
+ * than a set-top box's. Follows the player's audio session; call [release] when the player goes.
+ */
+class VolumeBoost(private val player: ExoPlayer, millibels: Int) : androidx.media3.common.Player.Listener {
+    private var effect: android.media.audiofx.LoudnessEnhancer? = null
+    var gain = millibels
+        set(v) { field = v; apply() }
+    init { player.addListener(this); attach(player.audioSessionId) }
+    override fun onAudioSessionIdChanged(audioSessionId: Int) = attach(audioSessionId)
+    private fun attach(session: Int) {
+        runCatching { effect?.release() }; effect = null
+        if (session == androidx.media3.common.C.AUDIO_SESSION_ID_UNSET || session == 0) return
+        effect = runCatching { android.media.audiofx.LoudnessEnhancer(session) }.getOrNull()
+        apply()
+    }
+    private fun apply() {
+        val e = effect ?: return
+        runCatching { e.setTargetGain(gain.coerceAtLeast(0)); e.enabled = gain > 0 }
+    }
+    fun release() { player.removeListener(this); runCatching { effect?.release() }; effect = null }
+}
