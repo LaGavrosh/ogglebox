@@ -127,11 +127,22 @@ fun SettingsScreen(vm: AppViewModel) {
 
                 item { Group("Sound") }
                 item {
-                    val steps = listOf(0 to "Off", 500 to "+5 dB", 1000 to "+10 dB", 1500 to "+15 dB")
-                    val i = steps.indexOfFirst { it.first == vm.volumeBoost }.coerceAtLeast(0)
-                    MenuRow(vm, "Volume boost", { vm.changeVolumeBoost(steps[(i + 1) % steps.size].first) }, trailing = steps[i].second)
+                    val modes = listOf("Original", "Smart", "Night")
+                    MenuRow(vm, "Sound", { vm.changeSoundMode((vm.soundMode + 1) % 3) }, trailing = modes[vm.soundMode.coerceIn(0, 2)])
                 }
-                item { Text("TV channels come through quieter than Sky or the TV's own channels. The boost lifts OTB to match, with a limiter so loud bits don't distort. +10 dB suits most; press OK to change.", style = T.Small) }
+                item {
+                    Text(when (vm.soundMode) {
+                        0 -> "Sound as it comes from your provider, just mixed for your speakers. Levels will jump between channels."
+                        2 -> "Like Smart, but quiet voices are lifted and bangs and music held back. For late nights."
+                        else -> "Every channel, film and show is measured as it plays and steered to the same level, like broadcasters do. Loud adverts are held down, quiet films brought up, and nothing distorts."
+                    }, style = T.Small)
+                }
+                item {
+                    val levels = listOf(-22 to "Quieter", -18 to "Normal", -14 to "Louder")
+                    val i = levels.indexOfFirst { it.first == vm.targetLufs }.let { if (it < 0) 1 else it }
+                    MenuRow(vm, "Level", { vm.changeTargetLufs(levels[(i + 1) % levels.size].first) }, trailing = levels[i].second)
+                }
+                item { MenuRow(vm, "Clearer dialogue", { vm.changeClearDialogue(!vm.clearDialogue) }, trailing = if (vm.clearDialogue) "On" else "Off") }
                 item { MenuRow(vm, "Surround passthrough", { vm.changeSurround(!vm.surround) }, trailing = if (vm.surround) "On" else "Off") }
                 item { Text(if (vm.surround) "Dolby goes straight to your amplifier. Use the amplifier's own volume." else "The Shield decodes all sound, so the volume buttons always work. Turn on only if you have a surround amplifier.", style = T.Small) }
 

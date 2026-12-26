@@ -162,8 +162,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { ie.ogglebox.tv.data.Stats.hello(prefs, ie.ogglebox.tv.BuildConfig.VERSION_NAME) }
     }
     var shareStats by mutableStateOf(prefs.shareStats); private set
-    var volumeBoost by mutableStateOf(prefs.volumeBoost); private set
-    fun changeVolumeBoost(v: Int) { volumeBoost = v; prefs.volumeBoost = v }
+    var soundMode by mutableStateOf(prefs.soundMode); private set
+    var targetLufs by mutableStateOf(prefs.targetLufs); private set
+    var clearDialogue by mutableStateOf(prefs.clearDialogue); private set
+    private fun applySound() { ie.ogglebox.tv.player.Sound.mode = soundMode; ie.ogglebox.tv.player.Sound.targetLufs = targetLufs.toFloat(); ie.ogglebox.tv.player.Sound.clearDialogue = clearDialogue }
+    fun changeSoundMode(v: Int) { soundMode = v; prefs.soundMode = v; applySound() }
+    fun changeTargetLufs(v: Int) { targetLufs = v; prefs.targetLufs = v; applySound() }
+    fun changeClearDialogue(v: Boolean) { clearDialogue = v; prefs.clearDialogue = v; applySound() }
+    init { applySound() }
 
     // ---- Sorting films and series
     var filmSort by mutableStateOf(0); private set

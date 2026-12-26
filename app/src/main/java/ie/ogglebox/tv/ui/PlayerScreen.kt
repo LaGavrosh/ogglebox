@@ -176,9 +176,7 @@ fun PlayerScreen(vm: AppViewModel) {
         player.addListener(l); player.addAnalyticsListener(a)
         onDispose { save(); player.removeListener(l); player.removeAnalyticsListener(a) }
     }
-    val boost = remember { ie.ogglebox.tv.player.VolumeBoost(player, if (vm.surround) 0 else vm.volumeBoost) }
-    LaunchedEffect(vm.volumeBoost) { boost.gain = if (vm.surround) 0 else vm.volumeBoost }
-    DisposableEffect(Unit) { onDispose { boost.release(); player.release(); vm.mood = Mood.Normal } }
+    DisposableEffect(Unit) { onDispose { player.release(); vm.mood = Mood.Normal } }
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(owner) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
