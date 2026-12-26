@@ -250,8 +250,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     fun tmdbOf(g: FilmGroup): TmdbHit? = tmdbCache[g.key]
-    /** The score a film is judged by: TMDB's (when enough people voted), else the provider's. */
-    fun scoreOf(g: FilmGroup): Float = tmdbOf(g)?.takeIf { it.votes >= 150 }?.vote ?: g.providerRating ?: 0f
+    /** The rating shown on a film: TMDB's (once 50+ people have voted). Without a TMDB key, the provider's. */
+    fun scoreOf(g: FilmGroup): Float =
+        if (tmdbKey == null) g.providerRating ?: 0f else tmdbOf(g)?.takeIf { it.votes >= 50 }?.vote ?: 0f
+    fun ratingLabel(g: FilmGroup): String? = scoreOf(g).takeIf { it > 0f }?.let { "★ " + "%.1f".format(it) }
+    /**
+     * What "Top rated" ranks by: the score, weighted by how many people voted (the way IMDb's Top 250 works),
+     * so a 9.0 from 12 people doesn't beat a 8.4 from 40,000.
+     */
+    fun rankOf(g: FilmGroup): Float {
+        if (tmdbKey == null) return g.providerRating ?: 0f
+        val t = tmdbOf(g) ?: return 0f
+        val v = t.votes.toFloat(); val m = 1500f; val c = 6.4f
+        return (v / (v + m)) * t.vote + (m / (v + m)) * c
+    }
     private fun groupsById(): Map<Int, FilmGroup> = library.mapNotNull { g -> tmdbOf(g)?.let { it.id to g } }.toMap()
     private fun match(hits: List<TmdbHit>): List<FilmGroup> {
         val byId = groupsById(); val byKey = library.associateBy { it.key }; val byTitle = library.groupBy { Library.key(it.title, null) }
@@ -290,7 +302,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             (!f.english || (t?.lang?.let { it == "en" } ?: Library.english(g.best.name)))
     }
     fun sortedGroups(list: List<FilmGroup>): List<FilmGroup> = when (filmSort) {
-        1 -> list.sortedByDescending { scoreOf(it) }
+        1 -> list.sortedByDescending { rankOf(it) }
         2 -> list.sortedByDescending { it.year ?: "" }
         3 -> list.sortedBy { it.title.lowercase() }
         else -> list.sortedByDescending { it.added }
@@ -300,7 +312,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun surprise(genres: List<Int>): List<FilmGroup> {
         val pool = library.filter { g ->
             val t = tmdbOf(g)
-            scoreOf(g) >= 6.8f && (genres.isEmpty() || (t != null && t.genres.any { it in genres }))
+            (if (tmdbKey == null) scoreOf(g) >= 7f else (t != null && t.votes >= 300 && t.vote >= 6.8f)) && (genres.isEmpty() || (t != null && t.genres.any { it in genres }))
         }
         return pool.shuffled().take(3)
     }
@@ -472,7 +484,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Settings › Refresh now: fetch every list fresh from the provider. */
+    fun refreshEverything() {
+        Xtream.clearCache()
+        movies.clear(); seriesLists.clear(); vodCategories = emptyList(); seriesCategories = emptyList()
+        allMovies = null; allSeries = null; library = emptyList()
+        refresh()
+        toast = "Fetching fresh channels, films and series…"
+    }
+
     fun signOut() {
+        Xtream.clearCache()
         prefs.account = null; account = null
         allChannels = emptyList(); allCategories = emptyList(); byCategory = emptyMap(); byId = emptyMap()
         movies.clear(); seriesLists.clear(); vodCategories = emptyList(); seriesCategories = emptyList()

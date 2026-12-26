@@ -74,12 +74,39 @@ object Xtream {
 
     const val USER_AGENT = "OTB/1.0 (Android TV)"
 
+    /** Where channel, film and series lists are kept on the box between visits. */
+    @Volatile var cacheDir: java.io.File? = null
+    /** Lists are fetched from the provider at most once a day; anything else comes from the box. */
+    private const val LIST_MAX_AGE = 24L * 60 * 60 * 1000
+    private val CACHEABLE = Regex("action=(get_live_categories|get_live_streams|get_vod_categories|get_vod_streams|get_series_categories|get_series|get_series_info|get_vod_info)(&|$)")
+
+    private fun cacheFile(acc: Account, params: String): java.io.File? {
+        val dir = cacheDir ?: return null
+        if (!CACHEABLE.containsMatchIn(params)) return null
+        val h = java.security.MessageDigest.getInstance("SHA-1").digest("${acc.base}|${acc.username}|$params".toByteArray()).joinToString("") { "%02x".format(it) }
+        return java.io.File(dir, "$h.json")
+    }
+
+    /** Forget every saved list, so the next look fetches fresh ones. */
+    fun clearCache() { cacheDir?.listFiles()?.forEach { it.delete() } }
+
     private suspend fun get(acc: Account, params: String): String = withContext(Dispatchers.IO) {
+        val file = cacheFile(acc, params)
+        if (file != null && file.exists() && System.currentTimeMillis() - file.lastModified() < LIST_MAX_AGE) {
+            runCatching { file.readText() }.getOrNull()?.takeIf { it.length > 2 }?.let { return@withContext it }
+        }
         val url = "${acc.base}/player_api.php?username=${enc(acc.username)}&password=${enc(acc.password)}$params"
         val req = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
-        http.newCall(req).execute().use { r ->
-            if (!r.isSuccessful) throw XtreamException("The server replied with error ${r.code}.")
-            r.body?.string() ?: throw XtreamException("The server sent an empty reply.")
+        try {
+            val body = http.newCall(req).execute().use { r ->
+                if (!r.isSuccessful) throw XtreamException("The server replied with error ${r.code}.")
+                r.body?.string() ?: throw XtreamException("The server sent an empty reply.")
+            }
+            if (file != null && body.length > 2) runCatching { val tmp = java.io.File(file.path + ".tmp"); tmp.writeText(body); tmp.renameTo(file) }
+            body
+        } catch (e: Exception) {
+            // Provider down? Yesterday's list is better than nothing.
+            file?.takeIf { it.exists() }?.let { runCatching { it.readText() }.getOrNull() } ?: throw e
         }
     }
 

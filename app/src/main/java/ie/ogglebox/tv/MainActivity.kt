@@ -48,6 +48,7 @@ import kotlinx.coroutines.delay
 class OggleApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        ie.ogglebox.tv.data.Xtream.cacheDir = java.io.File(filesDir, "lists").apply { mkdirs() }
         createRecordingChannel(this)
         SeriesWorker.enqueue(this)
         Scheduler.rearmAll(this)

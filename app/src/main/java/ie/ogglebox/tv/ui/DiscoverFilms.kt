@@ -37,7 +37,8 @@ import kotlinx.coroutines.delay
 @Composable
 fun FilmTile(vm: AppViewModel, g: FilmGroup, meta: String? = null, focusRequester: FocusRequester? = null) {
     val r = g.versions.firstNotNullOfOrNull { v -> vm.resumes.firstOrNull { it.key == "movie:${v.streamId}" } }
-    ArtCard(vm, g.title, meta ?: g.year, g.poster, r?.takeIf { !it.finished }?.progress, { vm.openGroup(g) }, width = 96.dp, height = 144.dp, focusRequester = focusRequester)
+    ArtCard(vm, g.title, meta ?: g.year, g.poster, r?.takeIf { !it.finished }?.progress, { vm.openGroup(g) }, width = 96.dp, height = 144.dp,
+        badge = vm.ratingLabel(g), focusRequester = focusRequester)
 }
 
 /** The Films front page: rows built from your own library, Netflix-style. */
@@ -58,7 +59,8 @@ fun DiscoverFilms(vm: AppViewModel) {
             if (trending.isNotEmpty()) add("Trending this week" to trending.take(30))
             add("New on OTB" to lib.sortedByDescending { it.added }.take(30))
             if (vm.because.isNotEmpty()) add("Because you watched ${vm.becauseTitle}" to vm.because.take(30))
-            add("Top rated" to lib.filter { vm.scoreOf(it) >= 7f }.sortedByDescending { vm.scoreOf(it) }.take(30))
+            val top = if (vm.tmdbKey != null) lib.filter { (vm.tmdbOf(it)?.votes ?: 0) >= 1000 }.sortedByDescending { vm.rankOf(it) }.take(30) else emptyList()
+            if (top.size >= 5) add("Top rated" to top)
             if (vm.tmdbKey != null) {
                 for ((id, name) in Tmdb.GENRES.entries.take(10)) {
                     val list = lib.filter { vm.tmdbOf(it)?.genres?.contains(id) == true }.sortedByDescending { vm.tmdbOf(it)?.popularity ?: 0f }.take(30)
@@ -93,8 +95,7 @@ fun DiscoverFilms(vm: AppViewModel) {
                         SectionTitle(title, Modifier.padding(start = 10.dp, bottom = 4.dp))
                         androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(start = 10.dp, end = H_PAD.dp, top = 6.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             itemsIndexed(list, key = { _, g -> g.key }) { i, g ->
-                                val meta = when (title) { "Top rated", "Hidden gems" -> "★ " + "%.1f".format(vm.scoreOf(g)); else -> g.year }
-                                FilmTile(vm, g, meta, if (ri == 0 && i == 0) first else null)
+                                FilmTile(vm, g, g.year, if (ri == 0 && i == 0) first else null)
                             }
                         }
                     }

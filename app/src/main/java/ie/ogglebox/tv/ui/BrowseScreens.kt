@@ -140,8 +140,7 @@ fun FilmsScreen(vm: AppViewModel) {
                 PosterGrid(vm, title, groups == null,
                     groups.orEmpty().map { g ->
                         val r = g.versions.firstNotNullOfOrNull { v -> vm.resumes.firstOrNull { it.key == "movie:${v.streamId}" } }
-                        val meta = when (vm.filmSort) { 1 -> vm.scoreOf(g).takeIf { it > 0 }?.let { "★ " + "%.1f".format(it) } ?: g.year; else -> g.year }
-                        Poster(g.title, g.poster, "film:${g.key}", meta, r?.takeIf { !it.finished }?.progress) { vm.openGroup(g) }
+                        Poster(g.title, g.poster, "film:${g.key}", g.year, r?.takeIf { !it.finished }?.progress, vm.ratingLabel(g)) { vm.openGroup(g) }
                     }, sort = vm.filmSort, onSort = { vm.changeFilmSort(it) },
                     extra = { Pill(if (vm.filmFilter.active) "Filter · on" else "Filter", { filtering = true }, vm = vm, small = true, selected = vm.filmFilter.active) })
                 if (filtering) FilterSheet(vm) { filtering = false }
@@ -168,7 +167,7 @@ fun SeriesScreen(vm: AppViewModel) {
     }
 }
 
-data class Poster(val title: String, val image: String?, val key: String, val tag: String?, val progress: Float?, val onClick: () -> Unit)
+data class Poster(val title: String, val image: String?, val key: String, val tag: String?, val progress: Float?, val badge: String? = null, val onClick: () -> Unit)
 
 @Composable
 fun PosterGrid(vm: AppViewModel, title: String, loading: Boolean, posters: List<Poster>, sort: Int = -1, onSort: (Int) -> Unit = {}, extra: (@Composable () -> Unit)? = null) {
@@ -187,7 +186,7 @@ fun PosterGrid(vm: AppViewModel, title: String, loading: Boolean, posters: List<
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             items(posters, key = { it.key }) { p ->
-                ArtCard(vm, p.title, p.title, p.image, p.progress, p.onClick, width = 92.dp, height = 138.dp)
+                ArtCard(vm, p.title, p.title, p.image, p.progress, p.onClick, width = 92.dp, height = 138.dp, badge = p.badge)
             }
         }
     }

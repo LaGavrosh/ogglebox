@@ -173,6 +173,10 @@ fun SettingsScreen(vm: AppViewModel) {
                 item { MenuRow(vm, "OMDb key", { editingKey = true }, trailing = if (vm.omdbKey != null) "Added" else "Add") }
                 item { Text("Shows IMDb, Rotten Tomatoes and Metacritic scores on films and series. Get a free key at omdbapi.com/apikey.aspx and type it here.", style = T.Small) }
 
+                item { Group("Library") }
+                item { MenuRow(vm, "Refresh channels, films & series now", { vm.refreshEverything() }, trailing = "OK") }
+                item { Text("OTB saves your lists on the box and only fetches new ones from your provider once a day, so it opens fast. Use this if something new hasn't shown up yet.", style = T.Small) }
+
                 item { Group("Films") }
                 item { MenuRow(vm, "TMDB key", { editingTmdb = true }, trailing = if (vm.tmdbKey != null) "Added" else "Add") }
                 item { Text("Powers genres, Trending, Because you watched, Hidden gems, Surprise me and search by actor. Free at themoviedb.org › Settings › API (pick Personal). Use the \"API Key\", not the long token.", style = T.Small) }
