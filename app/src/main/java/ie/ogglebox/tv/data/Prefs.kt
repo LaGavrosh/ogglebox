@@ -120,6 +120,15 @@ class Prefs(context: Context) {
     private fun putInts(key: String, v: Collection<Int>) = sp.edit().putString(key, v.joinToString(",")).apply()
     private fun strings(key: String): Set<String> = sp.getStringSet(key, null)?.toSet() ?: emptySet()
 
+    /** My List, per profile, newest first. */
+    var myList: List<Saved>
+        get() = runCatching { org.json.JSONArray(sp.getString(pk("myList"), "[]")).let { a -> (0 until a.length()).map { Saved.from(a.getJSONObject(it)) } } }.getOrDefault(emptyList())
+        set(v) = sp.edit().putString(pk("myList"), org.json.JSONArray().apply { v.forEach { put(it.json()) } }.toString()).apply()
+
+    var tmdbKey: String?
+        get() = sp.getString("tmdbKey", null)?.takeIf { it.isNotBlank() }
+        set(v) = sp.edit().putString("tmdbKey", v?.trim()).apply()
+
     var favourites: Set<Int>
         get() = ints(pk("favourites")).toSet()
         set(v) = putInts(pk("favourites"), v)

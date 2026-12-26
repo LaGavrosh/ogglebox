@@ -119,19 +119,33 @@ fun LiveScreen(vm: AppViewModel) {
 
 @Composable
 fun FilmsScreen(vm: AppViewModel) {
-    val id = vm.filmCategory
-    val list = id?.let { vm.movies[it] }
+    val id = vm.filmCategory ?: ie.ogglebox.tv.DISCOVER_ID
+    val entries = listOf(ie.ogglebox.tv.DISCOVER_ID to "Discover", ie.ogglebox.tv.ALL_ID to "All films") + vm.vodCategories.map { it.id to it.name }
     Column(Modifier.fillMaxSize()) {
         Header(vm)
         Row(Modifier.fillMaxSize().padding(top = 14.dp)) {
-            CategoryList(vm, listOf(ie.ogglebox.tv.ALL_ID to "All films") + vm.vodCategories.map { it.id to it.name }, id) { vm.selectFilmCategory(it) }
-            val sorted = remember(list, vm.filmSort) { list?.let { vm.sortedMovies(it) } }
-            PosterGrid(vm, if (id == ie.ogglebox.tv.ALL_ID) "All films" else vm.vodCategories.firstOrNull { it.id == id }?.name ?: "Films", list == null,
-                sorted.orEmpty().map { m ->
-                    val r = vm.resumes.firstOrNull { it.key == "movie:${m.streamId}" }
-                    val meta = if (vm.filmSort == 2) m.year else m.rating?.let { "★ $it" } ?: m.year
-                    Poster(m.name, m.poster, "movie:${m.streamId}", meta, r?.takeIf { !it.finished }?.progress) { vm.openFilm(m) }
-                }, sort = vm.filmSort, onSort = { vm.changeFilmSort(it) })
+            CategoryList(vm, entries, id) { c -> if (c == ie.ogglebox.tv.DISCOVER_ID) vm.filmCategory = c else vm.selectFilmCategory(c) }
+            if (id == ie.ogglebox.tv.DISCOVER_ID) DiscoverFilms(vm)
+            else {
+                if (id == ie.ogglebox.tv.ALL_ID) LaunchedEffect(Unit) { vm.loadLibrary() }
+                val raw = if (id == ie.ogglebox.tv.ALL_ID) null else vm.movies[id]
+                val tick = vm.enriched
+                val groups = remember(id, raw, vm.library, vm.filmSort, vm.filmFilter, tick) {
+                    val base = if (id == ie.ogglebox.tv.ALL_ID) vm.library.takeIf { it.isNotEmpty() } else raw?.let { ie.ogglebox.tv.data.Library.group(it) }
+                    base?.let { vm.sortedGroups(if (vm.filmFilter.active) vm.filtered(it) else it) }
+                }
+                var filtering by remember { mutableStateOf(false) }
+                val title = (if (id == ie.ogglebox.tv.ALL_ID) "All films" else vm.vodCategories.firstOrNull { it.id == id }?.name ?: "Films") +
+                    (if (vm.filmFilter.active) "  ·  " + vm.filmFilter.label() else "")
+                PosterGrid(vm, title, groups == null,
+                    groups.orEmpty().map { g ->
+                        val r = g.versions.firstNotNullOfOrNull { v -> vm.resumes.firstOrNull { it.key == "movie:${v.streamId}" } }
+                        val meta = when (vm.filmSort) { 1 -> vm.scoreOf(g).takeIf { it > 0 }?.let { "★ " + "%.1f".format(it) } ?: g.year; else -> g.year }
+                        Poster(g.title, g.poster, "film:${g.key}", meta, r?.takeIf { !it.finished }?.progress) { vm.openGroup(g) }
+                    }, sort = vm.filmSort, onSort = { vm.changeFilmSort(it) },
+                    extra = { Pill(if (vm.filmFilter.active) "Filter · on" else "Filter", { filtering = true }, vm = vm, small = true, selected = vm.filmFilter.active) })
+                if (filtering) FilterSheet(vm) { filtering = false }
+            }
         }
     }
 }
@@ -157,13 +171,14 @@ fun SeriesScreen(vm: AppViewModel) {
 data class Poster(val title: String, val image: String?, val key: String, val tag: String?, val progress: Float?, val onClick: () -> Unit)
 
 @Composable
-fun PosterGrid(vm: AppViewModel, title: String, loading: Boolean, posters: List<Poster>, sort: Int = -1, onSort: (Int) -> Unit = {}) {
+fun PosterGrid(vm: AppViewModel, title: String, loading: Boolean, posters: List<Poster>, sort: Int = -1, onSort: (Int) -> Unit = {}, extra: (@Composable () -> Unit)? = null) {
     Column(Modifier.fillMaxSize()) {
         PageTitle(title, if (loading) null else posters.size)
         if (sort >= 0) Row(Modifier.padding(start = 10.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("Recently added", "Top rated", "Newest", "A–Z").forEachIndexed { i, label ->
                 Pill(label, { onSort(i) }, vm = vm, selected = sort == i, small = true)
             }
+            extra?.invoke()
         }
         if (loading) Box(Modifier.padding(start = 10.dp, top = 16.dp)) { EyesLoader(64.dp) }
         LazyVerticalGrid(
@@ -210,6 +225,8 @@ fun SeriesDetailScreen(vm: AppViewModel) {
                         Pill(if (r != null && !r.finished) "▶  Resume S${e.season} E${e.number}" else "▶  Play S${e.season} E${e.number}", { vm.playEpisode(info, e) }, vm = vm, primary = true)
                     }
                     info.series.trailer?.let { t -> Pill("Trailer", { vm.playTrailer(ctx, t) }, vm = vm) }
+                    val saved = ie.ogglebox.tv.data.Saved("s", info.series.seriesId, info.series.name, info.series.cover, null, info.series.categoryId)
+                    Pill(if (vm.inMyList(saved.key)) "✓  My List" else "+  My List", { vm.toggleMyList(saved) }, vm = vm)
                 }
             }
             if (seasons.isEmpty()) Box(Modifier.padding(start = H_PAD.dp, top = 16.dp)) { EyesLoader(56.dp) }
@@ -280,7 +297,7 @@ fun FilmDetailScreen(vm: AppViewModel) {
         Header(vm)
         Column(Modifier.padding(start = H_PAD.dp, top = 96.dp).width(480.dp)) {
             Text(listOfNotNull("FILM", year, info?.genre?.split(',')?.take(2)?.joinToString(" / ")?.trim(), info?.runtime).joinToString("  ·  "), style = T.Caption)
-            Text(Ratings.clean(m.name).first.ifBlank { m.name }, style = T.Display, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+            Text(vm.filmGroup?.title ?: Ratings.clean(m.name).first.ifBlank { m.name }, style = T.Display, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
             ScoresRow(vm, m.name, year, series = false, Modifier.padding(top = 10.dp))
             (info?.plot)?.let { Text(it, style = T.Body, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp)) }
             info?.director?.let { Text("Directed by $it", style = T.Small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp)) }
@@ -289,6 +306,14 @@ fun FilmDetailScreen(vm: AppViewModel) {
                 Pill(if (r != null && !r.finished) "▶  Resume · ${mins(r.durationMs - r.positionMs)} left" else "▶  Play", { vm.playMovie(m) }, vm = vm, primary = true, focusRequester = first)
                 if (r != null && !r.finished) Pill("Start again", { vm.removeResume(r.key); vm.playMovie(m) }, vm = vm)
                 info?.trailer?.let { t -> Pill("Trailer", { vm.playTrailer(ctx, t) }, vm = vm) }
+                val saved = ie.ogglebox.tv.data.Saved("m", m.streamId, vm.filmGroup?.title ?: m.name, m.poster, m.ext, m.categoryId)
+                Pill(if (vm.inMyList(saved.key)) "✓  My List" else "+  My List", { vm.toggleMyList(saved) }, vm = vm)
+            }
+            vm.filmGroup?.takeIf { it.versions.size > 1 }?.let { g ->
+                Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Versions", style = T.Small)
+                    g.versions.take(6).forEach { v -> Pill(ie.ogglebox.tv.data.Library.versionLabel(v), { vm.playMovie(v) }, vm = vm, small = true, selected = v.streamId == m.streamId) }
+                }
             }
             if (info == null) Box(Modifier.padding(top = 16.dp)) { EyesLoader(44.dp) }
         }

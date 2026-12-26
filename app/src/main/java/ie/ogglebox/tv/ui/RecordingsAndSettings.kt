@@ -99,6 +99,7 @@ fun SettingsScreen(vm: AppViewModel) {
     val all = vm.categoriesAll
     var renaming by remember { mutableStateOf<Category?>(null) }
     var editingKey by remember { mutableStateOf(false) }
+    var editingTmdb by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (!vm.updateChecked) vm.checkUpdate() }
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
@@ -172,6 +173,10 @@ fun SettingsScreen(vm: AppViewModel) {
                 item { MenuRow(vm, "OMDb key", { editingKey = true }, trailing = if (vm.omdbKey != null) "Added" else "Add") }
                 item { Text("Shows IMDb, Rotten Tomatoes and Metacritic scores on films and series. Get a free key at omdbapi.com/apikey.aspx and type it here.", style = T.Small) }
 
+                item { Group("Films") }
+                item { MenuRow(vm, "TMDB key", { editingTmdb = true }, trailing = if (vm.tmdbKey != null) "Added" else "Add") }
+                item { Text("Powers genres, Trending, Because you watched, Hidden gems, Surprise me and search by actor. Free at themoviedb.org › Settings › API (pick Personal). Use the \"API Key\", not the long token.", style = T.Small) }
+
                 item { Group("Screensaver") }
                 item {
                     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -217,6 +222,10 @@ fun SettingsScreen(vm: AppViewModel) {
         }
     }
     renaming?.let { c -> RenameSheet(vm, "Rename group", c.name) { name -> vm.renameGroup(c.id, name); renaming = null } }
+    if (editingTmdb) RenameSheet(vm, "TMDB key", vm.tmdbKey ?: "", "The API Key from themoviedb.org › Settings › API (32 letters and numbers). Leave empty to turn it off.", 40) { k ->
+        if (k != (vm.tmdbKey ?: "")) vm.changeTmdbKey(k)
+        editingTmdb = false
+    }
     if (editingKey) RenameSheet(vm, "OMDb key", vm.omdbKey ?: "", "The key from your OMDb email, e.g. 1a2b3c4d. Leave it empty to turn scores off.", 40) { k ->
         if (k != (vm.omdbKey ?: "")) vm.changeOmdbKey(k)
         editingKey = false

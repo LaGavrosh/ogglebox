@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.lifecycle.AndroidViewModel
@@ -14,6 +15,12 @@ import ie.ogglebox.tv.data.Category
 import ie.ogglebox.tv.data.Channel
 import ie.ogglebox.tv.data.Episode
 import ie.ogglebox.tv.data.Movie
+import ie.ogglebox.tv.data.FilmGroup
+import ie.ogglebox.tv.data.Library
+import ie.ogglebox.tv.data.Saved
+import ie.ogglebox.tv.data.Tmdb
+import ie.ogglebox.tv.data.TmdbCache
+import ie.ogglebox.tv.data.TmdbHit
 import ie.ogglebox.tv.data.MovieInfo
 import ie.ogglebox.tv.data.Ratings
 import ie.ogglebox.tv.data.Scores
@@ -66,6 +73,7 @@ data class Spotlight(
 
 const val FAVOURITES_ID = "__fav"
 const val ALL_ID = "__all"
+const val DISCOVER_ID = "__discover"
 
 /** Auto night mode choices: index 0 is off. */
 val NIGHT_HOURS = listOf(0 to 0, 23 to 7, 22 to 7, 0 to 8)
@@ -187,6 +195,149 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun changeTargetLufs(v: Int) { targetLufs = v; prefs.targetLufs = v; applySound() }
     fun changeClearDialogue(v: Boolean) { clearDialogue = v; prefs.clearDialogue = v; applySound() }
     init { ie.ogglebox.tv.player.Sound.memory.putAll(prefs.soundMemory); applySound() }
+
+    // ---- Films: one tile per film, TMDB, My List, filters, Surprise me
+    val tmdbCache = TmdbCache(app)
+    var tmdbKey by mutableStateOf(prefs.tmdbKey); private set
+    fun changeTmdbKey(v: String) { prefs.tmdbKey = v; tmdbKey = prefs.tmdbKey; trending = emptyList(); enrichJob?.cancel(); startEnrich() }
+    var library by mutableStateOf<List<FilmGroup>>(emptyList()); private set
+    var libraryLoading by mutableStateOf(false); private set
+    var enriched by mutableIntStateOf(0); private set
+    var trending by mutableStateOf<List<TmdbHit>>(emptyList()); private set
+    var becauseTitle by mutableStateOf<String?>(null); private set
+    var because by mutableStateOf<List<FilmGroup>>(emptyList()); private set
+    private var enrichJob: kotlinx.coroutines.Job? = null
+
+    /** Loads every film once, merges copies of the same film, and starts matching them on TMDB in the background. */
+    fun loadLibrary() {
+        if (library.isNotEmpty() || libraryLoading) return
+        val acc = account ?: return
+        libraryLoading = true
+        viewModelScope.launch {
+            if (vodCategories.isEmpty()) runCatching { Xtream.vodCategories(acc) }.onSuccess { list -> vodCategories = Tidy.sort(list.map { it.copy(name = Names.group(it.name)) }, homeFirst) }
+            val shown = vodCategories.map { it.id }.toSet()
+            val all = runCatching { allMovies ?: Xtream.movies(acc, null).also { allMovies = it } }.getOrDefault(emptyList())
+            val groups = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                tmdbCache.load()
+                Library.group(if (shown.isEmpty()) all else all.filter { it.categoryId in shown })
+            }
+            library = groups
+            libraryLoading = false
+            enriched = tmdbCache.size
+            startEnrich()
+            loadTrending()
+            loadBecause()
+        }
+    }
+    private fun startEnrich() {
+        val key = tmdbKey ?: return
+        if (enrichJob?.isActive == true || library.isEmpty()) return
+        enrichJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            tmdbCache.load()
+            var n = 0
+            for (g in library.sortedByDescending { it.added }) {
+                if (tmdbCache.has(g.key)) continue
+                try {
+                    val h = Tmdb.search(key, g.title, g.year)
+                    tmdbCache.put(g.key, h)
+                } catch (e: ie.ogglebox.tv.data.XtreamException) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { toast = e.message }; break
+                } catch (_: Exception) { kotlinx.coroutines.delay(3000); continue }
+                if (++n % 25 == 0) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { enriched = tmdbCache.size }
+                kotlinx.coroutines.delay(120)
+            }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { enriched = tmdbCache.size; loadBecause() }
+        }
+    }
+    fun tmdbOf(g: FilmGroup): TmdbHit? = tmdbCache[g.key]
+    /** The score a film is judged by: TMDB's (when enough people voted), else the provider's. */
+    fun scoreOf(g: FilmGroup): Float = tmdbOf(g)?.takeIf { it.votes >= 150 }?.vote ?: g.providerRating ?: 0f
+    private fun groupsById(): Map<Int, FilmGroup> = library.mapNotNull { g -> tmdbOf(g)?.let { it.id to g } }.toMap()
+    private fun match(hits: List<TmdbHit>): List<FilmGroup> {
+        val byId = groupsById(); val byKey = library.associateBy { it.key }; val byTitle = library.groupBy { Library.key(it.title, null) }
+        return hits.filter { !it.tv }.mapNotNull { h -> byId[h.id] ?: byKey[Library.key(h.title, h.year)] ?: byTitle[Library.key(h.title, null)]?.singleOrNull() }.distinctBy { it.key }
+    }
+    private fun loadTrending() {
+        val key = tmdbKey ?: return
+        if (trending.isNotEmpty()) return
+        viewModelScope.launch { runCatching { Tmdb.trending(key) }.onSuccess { trending = it } }
+    }
+    val trendingFilms: List<FilmGroup> get() = match(trending)
+    private fun loadBecause() {
+        val key = tmdbKey ?: return
+        val last = resumes.firstOrNull { it.kind == "movie" } ?: return
+        val g = library.firstOrNull { gr -> gr.versions.any { "movie:${it.streamId}" == last.key } } ?: return
+        val id = tmdbOf(g)?.id ?: return
+        viewModelScope.launch { runCatching { Tmdb.moreLike(key, id) }.onSuccess { hits -> becauseTitle = g.title; because = match(hits).filter { it.key != g.key } } }
+    }
+
+    var film by mutableStateOf<Movie?>(null); private set
+    var filmGroup by mutableStateOf<FilmGroup?>(null); private set
+    fun openGroup(g: FilmGroup) { filmGroup = g; openFilmOnly(g.best) }
+
+    // Filters
+    data class FilmFilter(val genre: Int? = null, val decade: Int? = null, val minRating: Int? = null, val english: Boolean = false) {
+        val active get() = genre != null || decade != null || minRating != null || english
+        fun label() = listOfNotNull(genre?.let { Tmdb.GENRES[it] }, decade?.let { if (it < 0) "Before 1980" else "${it}s" }, minRating?.let { "$it+" }, if (english) "English" else null).joinToString(" · ")
+    }
+    var filmFilter by mutableStateOf(FilmFilter()); private set
+    fun changeFilmFilter(f: FilmFilter) { filmFilter = f; if (f.active) filmCategory = ALL_ID.also { loadLibrary() } }
+    fun filtered(list: List<FilmGroup>, f: FilmFilter = filmFilter): List<FilmGroup> = list.filter { g ->
+        val t = tmdbOf(g)
+        (f.genre == null || t?.genres?.contains(f.genre) == true) &&
+            (f.decade == null || g.year?.toIntOrNull()?.let { y -> if (f.decade < 0) y < 1980 else y / 10 * 10 == f.decade } == true) &&
+            (f.minRating == null || scoreOf(g) >= f.minRating) &&
+            (!f.english || (t?.lang?.let { it == "en" } ?: Library.english(g.best.name)))
+    }
+    fun sortedGroups(list: List<FilmGroup>): List<FilmGroup> = when (filmSort) {
+        1 -> list.sortedByDescending { scoreOf(it) }
+        2 -> list.sortedByDescending { it.year ?: "" }
+        3 -> list.sortedBy { it.title.lowercase() }
+        else -> list.sortedByDescending { it.added }
+    }
+
+    /** Surprise me: three good films for a mood. */
+    fun surprise(genres: List<Int>): List<FilmGroup> {
+        val pool = library.filter { g ->
+            val t = tmdbOf(g)
+            scoreOf(g) >= 6.8f && (genres.isEmpty() || (t != null && t.genres.any { it in genres }))
+        }
+        return pool.shuffled().take(3)
+    }
+
+    // My List
+    var myList by mutableStateOf(prefs.myList); private set
+    fun inMyList(key: String) = myList.any { it.key == key }
+    fun toggleMyList(item: Saved) {
+        myList = if (inMyList(item.key)) myList.filter { it.key != item.key } else listOf(item) + myList
+        prefs.myList = myList
+        toast = if (inMyList(item.key)) "Added to My List" else "Removed from My List"
+    }
+    fun openSaved(s: Saved) {
+        if (s.kind == "s") openSeries(Series(s.id, s.name, s.image, s.category, null))
+        else {
+            val g = library.firstOrNull { gr -> gr.versions.any { it.streamId == s.id } }
+            if (g != null) openGroup(g) else openFilm(Movie(s.id, s.name, s.image, s.category, s.ext ?: "mp4", null))
+        }
+    }
+
+    // People: "Brad Pitt" in Search
+    var person by mutableStateOf<Pair<String, Pair<List<FilmGroup>, List<Series>>>?>(null); private set
+    private var personJob: kotlinx.coroutines.Job? = null
+    fun searchPerson(q: String) {
+        personJob?.cancel(); person = null
+        val key = tmdbKey ?: return
+        if (q.trim().length < 4) return
+        personJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(600)
+            loadLibrary()
+            val r = runCatching { Tmdb.person(key, q.trim()) }.getOrNull() ?: return@launch
+            val films = match(r.second)
+            val seriesByTitle = allSeries.orEmpty().groupBy { Library.key(Ratings.clean(it.name).first, null) }
+            val shows = r.second.filter { it.tv }.mapNotNull { h -> seriesByTitle[Library.key(h.title, null)]?.firstOrNull() }.distinctBy { it.seriesId }
+            if (films.isNotEmpty() || shows.isNotEmpty()) person = r.first to (films to shows)
+        }
+    }
 
     // ---- Sorting films and series
     var filmSort by mutableStateOf(0); private set
@@ -471,7 +622,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (vodCategories.isEmpty()) viewModelScope.launch {
             runCatching { Xtream.vodCategories(acc) }.onSuccess { list ->
                 vodCategories = Tidy.sort(list.map { it.copy(name = Names.group(it.name)) }, homeFirst)
-                if (filmCategory == null) vodCategories.firstOrNull()?.let { selectFilmCategory(it.id) }
+                if (filmCategory == null) filmCategory = DISCOVER_ID
             }.onFailure { error = friendly(it) }
         }
     }
@@ -562,9 +713,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---- Film details, ratings and trailers
-    var film by mutableStateOf<Movie?>(null); private set
     var filmInfo by mutableStateOf<MovieInfo?>(null); private set
     fun openFilm(m: Movie) {
+        filmGroup = library.firstOrNull { g -> g.versions.any { it.streamId == m.streamId } }
+        openFilmOnly(m)
+    }
+    private fun openFilmOnly(m: Movie) {
         film = m; filmInfo = null
         go(Screen.FilmDetail)
         val acc = account ?: return

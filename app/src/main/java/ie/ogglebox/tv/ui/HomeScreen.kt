@@ -80,6 +80,18 @@ fun HomeScreen(vm: AppViewModel) {
                     }
                 }
             }
+            if (vm.myList.isNotEmpty()) {
+                val f = fr()
+                item(key = "mylist") {
+                    Shelf("My List") {
+                        itemsIndexed(vm.myList, key = { _, x -> x.key }) { i, x ->
+                            ArtCard(vm, x.name, null, x.image, null, { vm.openSaved(x) }, width = 96.dp, height = 144.dp,
+                                focusRequester = if (i == 0) f else null,
+                                onFocused = { vm.spotlight = Spotlight(x.name, if (x.kind == "s") "Series" else "Film", x.image, null, "My List") })
+                        }
+                    }
+                }
+            }
             if (done.isNotEmpty()) {
                 val f = fr()
                 item(key = "recs") {

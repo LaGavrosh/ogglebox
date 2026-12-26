@@ -177,6 +177,7 @@ fun SearchScreen(vm: AppViewModel) {
     LaunchedEffect(Unit) { delay(150); runCatching { f.requestFocus() } }
     val q = vm.query.trim()
     val ch = vm.searchChannels; val sr = vm.searchSeries; val mv = vm.searchMovies
+    LaunchedEffect(q) { vm.searchPerson(q) }
     Column(Modifier.fillMaxSize()) {
         Header(vm)
         LazyColumn(contentPadding = PaddingValues(bottom = 40.dp)) {
@@ -185,7 +186,7 @@ fun SearchScreen(vm: AppViewModel) {
                     OutlinedTextField(
                         vm.query, { vm.query = it }, singleLine = true, colors = fieldColours(),
                         textStyle = T.Title.copy(fontSize = 18.sp),
-                        placeholder = { Text("Channels, series, films…", style = T.Title.copy(fontSize = 18.sp, color = P.Faint, fontWeight = FontWeight.SemiBold)) },
+                        placeholder = { Text("Channels, series, films, actors…", style = T.Title.copy(fontSize = 18.sp, color = P.Faint, fontWeight = FontWeight.SemiBold)) },
                         leadingIcon = { SearchIcon(P.Sub, 16.dp) },
                         shape = RoundedCornerShape(50), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         modifier = Modifier.width(520.dp).focusRequester(f),
@@ -201,6 +202,11 @@ fun SearchScreen(vm: AppViewModel) {
                         Text(status, style = T.Meta)
                     }
                 }
+            }
+            vm.person?.let { (name, found) ->
+                val (films, shows) = found
+                if (films.isNotEmpty()) item { Shelf("Films with $name") { items(films, key = { "p" + it.key }) { g -> FilmTile(vm, g) } } }
+                if (shows.isNotEmpty()) item { Shelf("Series with $name") { items(shows, key = { "ps" + it.seriesId }) { s -> ArtCard(vm, s.name, s.name, s.cover, null, { vm.openSeries(s) }, width = 92.dp, height = 138.dp) } } }
             }
             if (ch.isNotEmpty()) item {
                 Shelf("Channels") {
