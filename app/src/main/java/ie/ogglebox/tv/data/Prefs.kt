@@ -151,6 +151,20 @@ class Prefs(context: Context) {
     var targetLufs: Int
         get() = sp.getInt("targetLufs", -18)
         set(v) = sp.edit().putInt("targetLufs", v).apply()
+    var speaker: Int
+        get() = sp.getInt("speaker", 0)
+        set(v) = sp.edit().putInt("speaker", v).apply()
+    /** Auto night mode: 0 off, otherwise an index into the night-hours choices. */
+    var autoNight: Int
+        get() = sp.getInt("autoNight", 0)
+        set(v) = sp.edit().putInt("autoNight", v).apply()
+    var lipSyncMs: Int
+        get() = sp.getInt("lipSyncMs", 0)
+        set(v) = sp.edit().putInt("lipSyncMs", v).apply()
+    /** Remembered loudness per channel / film: "key=lufs" lines. */
+    var soundMemory: Map<String, Float>
+        get() = sp.getString("soundMemory", "").orEmpty().lines().mapNotNull { l -> l.split('=').takeIf { it.size == 2 }?.let { k -> k[1].toFloatOrNull()?.let { k[0] to it } } }.toMap()
+        set(v) = sp.edit().putString("soundMemory", v.entries.take(400).joinToString("\n") { "${it.key}=${"%.1f".format(java.util.Locale.US, it.value)}" }).apply()
     var clearDialogue: Boolean
         get() = sp.getBoolean("clearDialogue", true)
         set(v) = sp.edit().putBoolean("clearDialogue", v).apply()

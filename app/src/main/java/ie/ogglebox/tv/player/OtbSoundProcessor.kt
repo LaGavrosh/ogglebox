@@ -22,8 +22,9 @@ class OtbSoundProcessor : BaseAudioProcessor() {
         if (enc != C.ENCODING_PCM_16BIT && enc != C.ENCODING_PCM_FLOAT) throw UnhandledAudioFormatException(inputAudioFormat)
         channels = inputAudioFormat.channelCount
         float = enc == C.ENCODING_PCM_FLOAT
-        chain = SoundChain(inputAudioFormat.sampleRate, channels)
-        return AudioFormat(inputAudioFormat.sampleRate, 2, C.ENCODING_PCM_16BIT)
+        val outCh = if (Sound.speaker == 3 && channels == 6) 6 else 2
+        chain = SoundChain(inputAudioFormat.sampleRate, channels, outCh, Sound.currentKey)
+        return AudioFormat(inputAudioFormat.sampleRate, outCh, C.ENCODING_PCM_16BIT)
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
@@ -32,12 +33,13 @@ class OtbSoundProcessor : BaseAudioProcessor() {
         if (frames == 0) return
         val n = frames * channels
         if (inBuf.size < n) inBuf = FloatArray(n)
-        if (outBuf.size < frames * 2) outBuf = FloatArray(frames * 2)
+        val oc = c.outChannels
+        if (outBuf.size < frames * oc) outBuf = FloatArray(frames * oc)
         if (float) for (i in 0 until n) inBuf[i] = inputBuffer.float
         else for (i in 0 until n) inBuf[i] = inputBuffer.short / 32768f
         c.process(inBuf, frames, outBuf)
-        val out = replaceOutputBuffer(frames * 4)
-        for (i in 0 until frames * 2) out.putShort((outBuf[i] * 32767f).roundToInt().coerceIn(-32768, 32767).toShort())
+        val out = replaceOutputBuffer(frames * oc * 2)
+        for (i in 0 until frames * oc) out.putShort((outBuf[i] * 32767f).roundToInt().coerceIn(-32768, 32767).toShort())
         out.flip()
     }
 

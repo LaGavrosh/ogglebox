@@ -143,6 +143,28 @@ fun SettingsScreen(vm: AppViewModel) {
                     MenuRow(vm, "Level", { vm.changeTargetLufs(levels[(i + 1) % levels.size].first) }, trailing = levels[i].second)
                 }
                 item { MenuRow(vm, "Clearer dialogue", { vm.changeClearDialogue(!vm.clearDialogue) }, trailing = if (vm.clearDialogue) "On" else "Off") }
+                item {
+                    val names = listOf("TV speakers", "Soundbar", "Headphones", "Surround system (5.1)")
+                    MenuRow(vm, "Speakers", { vm.changeSpeaker((vm.speaker + 1) % names.size) }, trailing = names[vm.speaker.coerceIn(0, 3)])
+                }
+                item {
+                    Text(when (vm.speaker) {
+                        0 -> "Tuned for the TV's own speakers: a little more warmth and clearer voices."
+                        1 -> "Left natural for a soundbar."
+                        2 -> "A touch of each side reaches the other ear, like real speakers, so it's easier on long films."
+                        else -> "5.1 programmes go out as 5.1 (still levelled). Only if your amp or soundbar takes 5.1 sound. Takes effect from the next programme."
+                    }, style = T.Small)
+                }
+                item {
+                    val names = listOf("Off", "11pm – 7am", "10pm – 7am", "Midnight – 8am")
+                    MenuRow(vm, "Night mode automatically", { vm.changeAutoNight((vm.autoNight + 1) % names.size) }, trailing = names[vm.autoNight.coerceIn(0, 3)])
+                }
+                item {
+                    val steps = listOf(0, 40, 80, 120, 160, 200, 300)
+                    val i = steps.indexOf(vm.lipSyncMs).let { if (it < 0) 0 else it }
+                    MenuRow(vm, "Lip-sync: hold sound back", { vm.changeLipSync(steps[(i + 1) % steps.size]) }, trailing = if (vm.lipSyncMs == 0) "Off" else "${vm.lipSyncMs} ms")
+                }
+                item { Text("If voices come before lips move, step this up until they match. OTB remembers how loud each channel and film is, so levels are right from the first second.", style = T.Small) }
                 item { MenuRow(vm, "Surround passthrough", { vm.changeSurround(!vm.surround) }, trailing = if (vm.surround) "On" else "Off") }
                 item { Text(if (vm.surround) "Dolby goes straight to your amplifier. Use the amplifier's own volume." else "The Shield decodes all sound, so the volume buttons always work. Turn on only if you have a surround amplifier.", style = T.Small) }
 

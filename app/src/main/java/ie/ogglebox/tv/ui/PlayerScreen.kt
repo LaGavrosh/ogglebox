@@ -124,6 +124,7 @@ fun PlayerScreen(vm: AppViewModel) {
     LaunchedEffect(vm.catchupRequest) { vm.catchupRequest?.let { shift = it; vm.catchupRequest = null } }
     LaunchedEffect(item.key, hls, shift) {
         val sh = shift
+        ie.ogglebox.tv.player.Sound.currentKey = item.channel?.let { "ch:${it.streamId}" } ?: item.key
         val url = if (live && item.channel != null) { if (sh != null) vm.catchupUrl(item.channel, sh.first, sh.second) else vm.liveUrlFor(item.channel, hls) } else item.url
         player.setMediaItem(MediaItem.fromUri(url))
         player.prepare()
@@ -176,7 +177,7 @@ fun PlayerScreen(vm: AppViewModel) {
         player.addListener(l); player.addAnalyticsListener(a)
         onDispose { save(); player.removeListener(l); player.removeAnalyticsListener(a) }
     }
-    DisposableEffect(Unit) { onDispose { player.release(); vm.mood = Mood.Normal } }
+    DisposableEffect(Unit) { onDispose { player.release(); vm.saveSoundMemory(); vm.mood = Mood.Normal } }
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(owner) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->

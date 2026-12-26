@@ -67,6 +67,9 @@ data class Spotlight(
 const val FAVOURITES_ID = "__fav"
 const val ALL_ID = "__all"
 
+/** Auto night mode choices: index 0 is off. */
+val NIGHT_HOURS = listOf(0 to 0, 23 to 7, 22 to 7, 0 to 8)
+
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     val prefs = Prefs(app)
 
@@ -165,11 +168,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var soundMode by mutableStateOf(prefs.soundMode); private set
     var targetLufs by mutableStateOf(prefs.targetLufs); private set
     var clearDialogue by mutableStateOf(prefs.clearDialogue); private set
-    private fun applySound() { ie.ogglebox.tv.player.Sound.mode = soundMode; ie.ogglebox.tv.player.Sound.targetLufs = targetLufs.toFloat(); ie.ogglebox.tv.player.Sound.clearDialogue = clearDialogue }
+    var speaker by mutableStateOf(prefs.speaker); private set
+    var autoNight by mutableStateOf(prefs.autoNight); private set
+    var lipSyncMs by mutableStateOf(prefs.lipSyncMs); private set
+    private fun applySound() {
+        val S = ie.ogglebox.tv.player.Sound
+        S.mode = soundMode; S.targetLufs = targetLufs.toFloat(); S.clearDialogue = clearDialogue
+        S.speaker = speaker; S.lipSyncMs = lipSyncMs
+        val hours = NIGHT_HOURS.getOrNull(autoNight)
+        S.autoNight = hours != null && autoNight > 0
+        if (hours != null) { S.nightFrom = hours.first; S.nightTo = hours.second }
+    }
+    fun changeSpeaker(v: Int) { speaker = v; prefs.speaker = v; applySound() }
+    fun changeAutoNight(v: Int) { autoNight = v; prefs.autoNight = v; applySound() }
+    fun changeLipSync(v: Int) { lipSyncMs = v; prefs.lipSyncMs = v; applySound() }
+    fun saveSoundMemory() { prefs.soundMemory = ie.ogglebox.tv.player.Sound.memory.toMap() }
     fun changeSoundMode(v: Int) { soundMode = v; prefs.soundMode = v; applySound() }
     fun changeTargetLufs(v: Int) { targetLufs = v; prefs.targetLufs = v; applySound() }
     fun changeClearDialogue(v: Boolean) { clearDialogue = v; prefs.clearDialogue = v; applySound() }
-    init { applySound() }
+    init { ie.ogglebox.tv.player.Sound.memory.putAll(prefs.soundMemory); applySound() }
 
     // ---- Sorting films and series
     var filmSort by mutableStateOf(0); private set

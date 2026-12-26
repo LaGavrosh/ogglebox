@@ -19,6 +19,24 @@ object Sound {
     @Volatile var mode = 1
     @Volatile var targetLufs = -18f
     @Volatile var clearDialogue = true
+    /** 0 TV speakers, 1 soundbar, 2 headphones, 3 surround system (5.1 out). */
+    @Volatile var speaker = 0
+    /** Night mode switches itself on between these hours (24h), when [autoNight]. */
+    @Volatile var autoNight = false
+    @Volatile var nightFrom = 23
+    @Volatile var nightTo = 7
+    /** Holds the sound back this long to match the picture (lip-sync). */
+    @Volatile var lipSyncMs = 0
+    /** What's playing now, so its loudness can be remembered for next time. */
+    @Volatile var currentKey: String? = null
+    val memory = java.util.concurrent.ConcurrentHashMap<String, Float>()
+
+    fun effectiveMode(): Int {
+        if (mode != 1 || !autoNight) return mode
+        val h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val night = if (nightFrom <= nightTo) h in nightFrom until nightTo else h >= nightFrom || h < nightTo
+        return if (night) 2 else 1
+    }
 }
 
 /** One second-order filter (RBJ cookbook), transposed direct form II, per channel. */
@@ -34,6 +52,10 @@ private class Biquad(private val b0: Double, private val b1: Double, private val
         fun highPass(fs: Double, f: Double, q: Double, ch: Int): Biquad {
             val w = 2 * PI * f / fs; val al = sin(w) / (2 * q); val c = cos(w); val a0 = 1 + al
             return Biquad((1 + c) / 2 / a0, -(1 + c) / a0, (1 + c) / 2 / a0, -2 * c / a0, (1 - al) / a0, ch)
+        }
+        fun lowPass(fs: Double, f: Double, q: Double, ch: Int): Biquad {
+            val w = 2 * PI * f / fs; val al = sin(w) / (2 * q); val c = cos(w); val a0 = 1 + al
+            return Biquad((1 - c) / 2 / a0, (1 - c) / a0, (1 - c) / 2 / a0, -2 * c / a0, (1 - al) / a0, ch)
         }
         fun peak(fs: Double, f: Double, q: Double, db: Double, ch: Int): Biquad {
             val a = 10.0.pow(db / 40); val w = 2 * PI * f / fs; val al = sin(w) / (2 * q); val c = cos(w); val a0 = 1 + al / a
@@ -60,13 +82,20 @@ private class Biquad(private val b0: Double, private val b1: Double, private val
  *  5. a look-ahead limiter so nothing ever clips.
  * Works in floating point; takes interleaved samples in, gives interleaved stereo out.
  */
-class SoundChain(private val sampleRate: Int, private val inChannels: Int) {
+class SoundChain(private val sampleRate: Int, private val inChannels: Int, val outChannels: Int = 2, private val key: String? = null) {
     private val fs = sampleRate.toDouble()
+    private val surround = outChannels > 2
+    private val oc = outChannels
     private val mix: FloatArray = downmix(inChannels)
-    private val rumble = Biquad.highPass(fs, 28.0, 0.707, 2)
-    private val presence = Biquad.peak(fs, 2800.0, 0.9, 2.0, 2)
-    private val kShelf = Biquad.highShelf(fs, 1681.97, 0.7072, 4.0, 2)
-    private val kHigh = Biquad.highPass(fs, 38.13, 0.5003, 2)
+    private val speaker = Sound.speaker
+    private val rumble = Biquad.highPass(fs, 28.0, 0.707, oc)
+    private val body = Biquad.peak(fs, 160.0, 0.8, 2.5, 2)          // TV speakers: a little more warmth
+    private val presence = Biquad.peak(fs, 2800.0, 0.9, if (speaker == 0) 2.5 else 2.0, 2)
+    private val crossLow = Biquad.lowPass(fs, 700.0, 0.707, 2)       // headphones: crossfeed
+    private val kShelf = Biquad.highShelf(fs, 1681.97, 0.7072, 4.0, oc)
+    private val kHigh = Biquad.highPass(fs, 38.13, 0.5003, oc)
+    /** BS.1770 channel weights: surrounds count a little more, LFE not at all. */
+    private val weight = DoubleArray(oc) { c -> if (!surround) 1.0 else when (c) { 3 -> 0.0; 4, 5 -> 1.41; else -> 1.0 } }
 
     // Loudness: 100 ms hops, 400 ms blocks.
     private val hop = max(1, sampleRate / 10)
@@ -79,6 +108,7 @@ class SoundChain(private val sampleRate: Int, private val inChannels: Int) {
     private var quietHops = 0
     private var gainDb = 0.0         // levelling gain now
     private var gainFrom = 1.0; private var gainTo = 1.0
+    private var mode = Sound.effectiveMode()
 
     // Compressor
     private var env = 0.0
@@ -88,45 +118,82 @@ class SoundChain(private val sampleRate: Int, private val inChannels: Int) {
 
     // Look-ahead limiter
     private val look = max(1, (0.004 * fs).toInt())
-    private val dl = FloatArray(look * 2); private val dr = FloatArray(look * 2)
+    private val dly = FloatArray(look * 2 * oc)
     private var dPos = 0
     private val need = DoubleArray(look); private var nPos = 0
     private var limGain = 1.0
     private val limRel = exp(-1.0 / (0.080 * fs))
     private val ceiling = 0.89  // -1 dBFS
 
+    // Lip-sync delay (up to 500 ms)
+    private val lipMax = (0.5 * fs).toInt() + 1
+    private val lip = FloatArray(lipMax * oc)
+    private var lipPos = 0
+
+    private val v = DoubleArray(oc)
+
+    init {
+        // Seen this channel or film before? Start at its remembered level instead of settling from scratch.
+        val remembered = key?.let { Sound.memory[it] }
+        if (remembered != null) {
+            estE = 10.0.pow((remembered + 0.691) / 10)
+            hops = 40
+            if (mode != 0) {
+                gainDb = (Sound.targetLufs - remembered).toDouble().coerceIn(-15.0, 24.0)
+                gainFrom = 10.0.pow(gainDb / 20); gainTo = gainFrom
+            }
+        }
+    }
+
     /** Loudness right now (LUFS) and the gain being applied (dB): for the info panel. */
     val loudness: Double get() = if (estE <= 0) -70.0 else -0.691 + 10 * log10(estE)
     val levelling: Double get() = gainDb
 
-    /** [input] holds [frames] frames of [inChannels] samples each, scaled -1..1. Writes [frames] stereo frames to [out]. */
+    /** [input] holds [frames] frames of [inChannels] samples, -1..1. Writes [frames] frames of [outChannels] to [out]. */
     fun process(input: FloatArray, frames: Int, out: FloatArray) {
-        val mode = Sound.mode
         val dialogue = Sound.clearDialogue
         val target = Sound.targetLufs.toDouble()
+        val lipN = ((Sound.lipSyncMs.coerceIn(0, 500) / 1000.0) * fs).toInt().coerceAtMost(lipMax - 1)
         for (f in 0 until frames) {
-            // 1. downmix
-            var l = 0.0; var r = 0.0
             val base = f * inChannels
-            for (c in 0 until inChannels) {
-                val x = input[base + c].toDouble()
-                l += x * mix[c * 2]; r += x * mix[c * 2 + 1]
+            if (surround) {
+                // 1. surround system: keep every channel
+                for (c in 0 until oc) v[c] = rumble.run(input[base + c].toDouble(), c).let { if (c == 3) input[base + c].toDouble() else it }
+            } else {
+                // 1. downmix
+                var l = 0.0; var r = 0.0
+                for (c in 0 until inChannels) {
+                    val x = input[base + c].toDouble()
+                    l += x * mix[c * 2]; r += x * mix[c * 2 + 1]
+                }
+                // 2. tone, tuned to the speakers
+                l = rumble.run(l, 0); r = rumble.run(r, 1)
+                if (speaker == 0) { l = body.run(l, 0); r = body.run(r, 1) }
+                val pl = presence.run(l, 0); val pr = presence.run(r, 1)
+                if (dialogue) { l = pl; r = pr }
+                if (speaker == 2) {
+                    // Headphones: let a little of each side reach the other ear, softened, like real speakers in a room.
+                    val xl = crossLow.run(r, 0); val xr = crossLow.run(l, 1)
+                    l = (l + 0.3 * xl) / 1.15; r = (r + 0.3 * xr) / 1.15
+                }
+                v[0] = l; v[1] = r
             }
-            // 2. tone
-            l = rumble.run(l, 0); r = rumble.run(r, 1)
-            if (dialogue) { l = presence.run(l, 0); r = presence.run(r, 1) } else { presence.run(l, 0); presence.run(r, 1) }
 
             // 3. measure (K-weighted) and level
-            val kl = kHigh.run(kShelf.run(l, 0), 0); val kr = kHigh.run(kShelf.run(r, 1), 1)
-            hopE += kl * kl + kr * kr
-            if (++hopN >= hop) endHop(mode, target)
+            for (c in 0 until oc) {
+                if (weight[c] == 0.0) continue
+                val k = kHigh.run(kShelf.run(v[c], c), c)
+                hopE += weight[c] * k * k
+            }
+            if (++hopN >= hop) endHop(target)
             val t = hopN.toDouble() / hop
             val g = gainFrom + (gainTo - gainFrom) * t
-            l *= g; r *= g
+            for (c in 0 until oc) v[c] *= g
 
-            // 4. compressor
+            // 4. compressor (linked across channels)
             if (mode != 0) {
-                val p = max(l * l, r * r)
+                var p = 0.0
+                for (c in 0 until oc) if (c != 3 || !surround) p = max(p, v[c] * v[c])
                 env = if (p > env) envAtk * env + (1 - envAtk) * p else envRel * env + (1 - envRel) * p
                 val levelDb = 10 * log10(env + 1e-12)
                 val thr = if (mode == 2) -26.0 else -16.0
@@ -141,28 +208,37 @@ class SoundChain(private val sampleRate: Int, private val inChannels: Int) {
                 val makeup = if (mode == 2) 3.0 else 0.0
                 val want = 10.0.pow((makeup - reduce) / 20)
                 compGain = if (want < compGain) cgAtk * compGain + (1 - cgAtk) * want else cgRel * compGain + (1 - cgRel) * want
-                l *= compGain; r *= compGain
+                for (c in 0 until oc) v[c] *= compGain
             }
 
-            // 5. look-ahead limiter: the gain each incoming sample needs, held for the look-ahead window
-            val pk = max(abs(l), abs(r))
+            // 5. look-ahead limiter
+            var pk = 0.0
+            for (c in 0 until oc) pk = max(pk, abs(v[c]))
             need[nPos] = if (pk > ceiling) ceiling / pk else 1.0
             nPos = (nPos + 1) % look
             var mn = 1.0
-            for (v in need) if (v < mn) mn = v
+            for (x in need) if (x < mn) mn = x
             limGain = if (mn < limGain) mn else limRel * limGain + (1 - limRel) * min(1.0, mn)
-            dl[dPos] = l.toFloat(); dr[dPos] = r.toFloat()
-            val rd = (dPos + dl.size - look) % dl.size
-            dPos = (dPos + 1) % dl.size
-            var ol = dl[rd] * limGain; var or = dr[rd] * limGain
-            ol = ol.coerceIn(-ceiling, ceiling); or = or.coerceIn(-ceiling, ceiling)
-            out[f * 2] = ol.toFloat(); out[f * 2 + 1] = or.toFloat()
+            val slots = dly.size / oc
+            for (c in 0 until oc) dly[dPos * oc + c] = v[c].toFloat()
+            val rd = (dPos + slots - look) % slots
+            dPos = (dPos + 1) % slots
+
+            // 6. lip-sync delay, then out
+            for (c in 0 until oc) {
+                val y = (dly[rd * oc + c] * limGain).coerceIn(-ceiling, ceiling).toFloat()
+                lip[lipPos * oc + c] = y
+            }
+            val lr = (lipPos + lipMax - lipN) % lipMax
+            for (c in 0 until oc) out[f * oc + c] = lip[lr * oc + c]
+            lipPos = (lipPos + 1) % lipMax
         }
     }
 
-    private fun endHop(mode: Int, target: Double) {
+    private fun endHop(target: Double) {
         blocks[blockI] = hopE / hop; blockI = (blockI + 1) % 4
         hopE = 0.0; hopN = 0; hops++
+        if (hops % 50 == 0) mode = Sound.effectiveMode()
         val blockE = blocks.sum() / 4
         val blockL = -0.691 + 10 * log10(blockE + 1e-12)
         if (hops >= 4 && blockL > -55) {
@@ -178,6 +254,7 @@ class SoundChain(private val sampleRate: Int, private val inChannels: Int) {
                 estE += 0.08 * (blockE - estE)
             }
         }
+        if (key != null && estE > 0 && hops % 50 == 0 && hops >= 60) Sound.memory[key] = loudness.toFloat()
         val wantDb = if (mode == 0 || estE <= 0) 0.0 else (target - loudness).coerceIn(-15.0, 24.0)
         // Turn down quickly (loud advert), turn up slowly (no pumping).
         val step = if (wantDb < gainDb) 1.0 else 0.2
